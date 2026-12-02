@@ -115,8 +115,12 @@
   </div>
   <div id="listaCarrinho" class="flex-1 space-y-3 overflow-y-auto p-4"></div>
   <div class="border-t border-ws-border p-4">
+    <div class="mb-1 flex items-center justify-between text-sm">
+      <span class="text-zinc-400">Total normal:</span>
+      <strong id="totalNormal" class="text-base text-zinc-300 line-through decoration-zinc-500">R$ 0,00</strong>
+    </div>
     <div class="mb-3 flex items-center justify-between text-sm">
-      <span class="text-zinc-400">Total estimado:</span>
+      <span class="text-zinc-400">Total promo (-20% PIX/cartão até 3x):</span>
       <strong id="totalCarrinho" class="font-display text-lg text-ws-accent">R$ 0,00</strong>
     </div>
     <div class="grid grid-cols-2 gap-2">
@@ -138,9 +142,8 @@ const LS_KEY_CARRINHO = 'produtos-anuncio:carrinho';
 
 // Regras fixas de preço do anúncio:
 // - Valor normal (preco)
-// - Valor com 20% de desconto no PIX (calculado automaticamente)
-// - Ou 3x no cartão (parcelas iguais, sem juros)
-const DESCONTO_PIX = 0.20; // 20%
+// - Promoção: 20% de desconto tanto no PIX quanto no cartão até 3x
+const DESCONTO = 0.20;      // 20% — vale para PIX e cartão até 3x
 const PARCELAS_CARTAO = 3;
 
 const PRODUTOS_BASE = [
@@ -192,10 +195,10 @@ function salvarCarrinho() {
 const fmtBRL = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const $ = sel => document.querySelector(sel);
 
-// Preço com 20% de desconto no PIX
-const precoPix = p => p.preco * (1 - DESCONTO_PIX);
-// Valor da parcela no cartão (3x sem juros)
-const parcelaCartao = p => p.preco / PARCELAS_CARTAO;
+// Preço promocional com 20% de desconto (PIX ou cartão até 3x)
+const precoPromo = p => p.preco * (1 - DESCONTO);
+// Valor da parcela no cartão (3x com o desconto aplicado)
+const parcelaCartao = p => precoPromo(p) / PARCELAS_CARTAO;
 
 function produtoImagemHTML(p) {
   if (p.imagem) {
@@ -241,15 +244,15 @@ function renderGrid() {
     return `
     <article class="card-prod ${selecionado ? 'ring-2 ring-ws-accent' : ''}">
       ${p.destaque ? '<span class="absolute left-2 top-2 z-10 rounded-md bg-red-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white shadow">Oferta</span>' : ''}
-      <span class="absolute right-2 top-2 z-10 rounded-md bg-emerald-500 px-2 py-0.5 text-[10px] font-extrabold text-zinc-900 shadow">-20% PIX</span>
+      <span class="absolute right-2 top-2 z-10 rounded-md bg-emerald-500 px-2 py-0.5 text-[10px] font-extrabold text-zinc-900 shadow">PROMO -20%</span>
       ${produtoImagemHTML(p)}
       <div class="flex flex-1 flex-col gap-1 p-3">
         <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-500">${p.categoria}</span>
         <h3 class="text-sm font-semibold leading-snug">${p.nome}</h3>
         <div class="mt-auto space-y-1 pt-2">
-          <p class="text-xs text-zinc-400">Normal: <strong class="text-zinc-200">${fmtBRL(p.preco)}</strong></p>
-          <p class="font-display text-xl font-bold text-emerald-400">${fmtBRL(precoPix(p))} <span class="text-[10px] font-semibold uppercase text-zinc-500">no PIX (-20%)</span></p>
-          <p class="text-xs text-zinc-400">ou ${PARCELAS_CARTAO}x de ${fmtBRL(parcelaCartao(p))} <span class="text-zinc-600">no cartão</span></p>
+          <p class="text-xs text-zinc-400">Normal: <strong class="text-zinc-200 line-through decoration-zinc-500">${fmtBRL(p.preco)}</strong></p>
+          <p class="font-display text-xl font-bold text-emerald-400">${fmtBRL(precoPromo(p))} <span class="text-[10px] font-semibold uppercase text-zinc-500">no PIX ou cartão (-20%)</span></p>
+          <p class="text-xs text-zinc-400">ou ${PARCELAS_CARTAO}x de ${fmtBRL(parcelaCartao(p))} <span class="text-zinc-600">no cartão (promo)</span></p>
         </div>
         <button class="btn-${selecionado ? 'accent' : 'ghost'} mt-2 w-full !py-1.5 !text-[11px]" data-toggle="${p.id}">
           <i class="fa-solid ${selecionado ? 'fa-check' : 'fa-plus'}"></i>
@@ -271,16 +274,17 @@ function renderCarrinho() {
       <div class="h-12 w-12 shrink-0 overflow-hidden rounded-lg">${produtoImagemHTML(p).replace('h-32 w-full','h-full w-full')}</div>
       <div class="min-w-0 flex-1">
         <p class="truncate text-sm font-semibold">${p.nome}</p>
-        <p class="text-xs text-zinc-500">${p.categoria} · PIX: ${fmtBRL(precoPix(p))}</p>
+        <p class="text-xs text-zinc-500">${p.categoria} · Promo: ${fmtBRL(precoPromo(p))}</p>
       </div>
-      <span class="font-display text-sm text-ws-accent">${fmtBRL(p.preco)}</span>
+      <span class="font-display text-sm text-ws-accent">${fmtBRL(precoPromo(p))}</span>
       <button class="text-zinc-500 transition hover:text-red-400" data-remove="${p.id}" title="Remover">
         <i class="fa-solid fa-xmark"></i>
       </button>
     </div>`).join('')
     : '<p class="py-10 text-center text-sm text-zinc-500">Nenhum produto selecionado ainda.</p>';
 
-  $('#totalCarrinho').textContent = fmtBRL(itens.reduce((s, p) => s + p.preco, 0));
+  $('#totalNormal').textContent = fmtBRL(itens.reduce((s, p) => s + p.preco, 0));
+  $('#totalCarrinho').textContent = fmtBRL(itens.reduce((s, p) => s + precoPromo(p), 0));
 }
 
 function renderTudo() {
@@ -325,7 +329,15 @@ $('#btnLimparCarrinho').addEventListener('click', () => {
 $('#btnExportar').addEventListener('click', () => {
   const itens = produtos.filter(p => carrinho.has(p.id));
   if (!itens.length) { alert('Selecione ao menos um produto antes de exportar.'); return; }
-  const blob = new Blob([JSON.stringify(itens, null, 2)], { type: 'application/json' });
+  // Exporta já com os preços da promoção (-20% no PIX e no cartão até 3x)
+  const dados = itens.map(p => ({
+    ...p,
+    precoOriginal: p.preco,
+    precoPromocional: Number(precoPromo(p).toFixed(2)),
+    parcelaCartao: Number(parcelaCartao(p).toFixed(2)),
+    condicao: `Promoção -${DESCONTO * 100}% no PIX ou cartão até ${PARCELAS_CARTAO}x`
+  }));
+  const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'anuncio-produtos.json';
