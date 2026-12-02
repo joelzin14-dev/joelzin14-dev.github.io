@@ -1053,58 +1053,43 @@
 
     _onDragStart(e, element) {
       if (e.button !== 0 && e.pointerType !== 'touch') return;
-      
       e.preventDefault();
       e.stopPropagation();
-      
       this.mode = 'drag';
       this.activeElement = element;
       this.activeKey = element.dataset.draggable;
-      
       element.setPointerCapture(e.pointerId);
-      
       const stageStyle = getComputedStyle(dom.stageFrame);
       this.scale = parseFloat(stageStyle.getPropertyValue('--ps')) || 1;
-      
       this.startX = e.clientX;
       this.startY = e.clientY;
       this.startTop = state.positions[this.activeKey].top;
       this.startLeft = state.positions[this.activeKey].left;
-      
       element.classList.add('is-dragging');
     },
 
     _onResizeStart(e, element, handle, key) {
       if (e.button !== 0 && e.pointerType !== 'touch') return;
-      
       e.preventDefault();
       e.stopPropagation();
-      
       this.mode = 'resize';
       this.activeElement = element;
       this.activeKey = key;
       this.handle = handle;
-      
       handle.setPointerCapture(e.pointerId);
-      
       const stageStyle = getComputedStyle(dom.stageFrame);
       this.scale = parseFloat(stageStyle.getPropertyValue('--ps')) || 1;
-      
       this.startX = e.clientX;
       this.startY = e.clientY;
       this.startWidth = state.sizes[key].width;
-      
       element.classList.add('is-resizing');
     },
 
     _onPointerMove(e) {
       if (!this.activeElement || !this.mode) return;
-      
       e.preventDefault();
-      
       const deltaX = (e.clientX - this.startX) / this.scale;
       const deltaY = (e.clientY - this.startY) / this.scale;
-      
       if (this.mode === 'drag') {
         this._onDragMove(deltaX, deltaY);
       } else if (this.mode === 'resize') {
@@ -1115,47 +1100,36 @@
     _onDragMove(deltaX, deltaY) {
       let newLeft = this.startLeft + deltaX;
       let newTop = this.startTop + deltaY;
-      
       const elRect = this.activeElement.getBoundingClientRect();
       const elWidth = elRect.width / this.scale;
       const elHeight = elRect.height / this.scale;
-      
       newLeft = Math.max(0, Math.min(CANVAS_W - elWidth, newLeft));
       newTop = Math.max(0, Math.min(CANVAS_H - elHeight, newTop));
-      
       state.positions[this.activeKey].left = newLeft;
       state.positions[this.activeKey].top = newTop;
-      
       applyLayout();
     },
 
     _onResizeMove(deltaX, deltaY) {
       const limits = SIZE_LIMITS[this.activeKey];
       let newWidth = this.startWidth + deltaX;
-      
       if (this.activeKey === 'seal') {
         const maxDelta = Math.max(Math.abs(deltaX), Math.abs(deltaY));
         const sign = (deltaX + deltaY) >= 0 ? 1 : -1;
         newWidth = this.startWidth + (maxDelta * sign);
       }
-      
       newWidth = Math.max(limits.min, Math.min(limits.max, newWidth));
-      
       state.sizes[this.activeKey].width = newWidth;
-      
       const currentLeft = state.positions[this.activeKey].left;
       if (currentLeft + newWidth > CANVAS_W) {
         state.positions[this.activeKey].left = CANVAS_W - newWidth;
       }
-      
       applyLayout();
     },
 
     _onPointerUp(e) {
       if (!this.activeElement) return;
-      
       this.activeElement.classList.remove('is-dragging', 'is-resizing');
-      
       try {
         if (this.mode === 'drag') {
           this.activeElement.releasePointerCapture(e.pointerId);
@@ -1163,12 +1137,10 @@
           this.handle.releasePointerCapture(e.pointerId);
         }
       } catch (err) {}
-      
       this.activeElement = null;
       this.activeKey = null;
       this.handle = null;
       this.mode = null;
-      
       AutoSaveManager.schedule();
     },
 
@@ -1201,12 +1173,9 @@
           t.classList.toggle('active', isActive);
           t.setAttribute('aria-selected', String(isActive));
         });
-        
         $$('.modulo').forEach((m) => m.classList.remove('active'));
-        
         const panel = $(`#modulo${target.charAt(0).toUpperCase() + target.slice(1)}`);
         if (panel) panel.classList.add('active');
-        
         if (target === 'encarte') fitPreview();
       });
     });
@@ -1315,7 +1284,8 @@
   };
 
   const ImageProcessor = {
-    compress(dataUrl, maxWidth = 800, quality = 0.85) {
+    // CORREÇÃO: Adicionado parâmetro 'format' com fallback para jpeg
+    compress(dataUrl, maxWidth = 800, quality = 0.85, format = 'image/jpeg') {
       return new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => {
@@ -1327,7 +1297,8 @@
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL('image/jpeg', quality));
+          // CORREÇÃO: Usa o formato passado (PNG preserva alpha channel)
+          resolve(canvas.toDataURL(format, quality));
         };
         img.onerror = () => reject(new Error('Falha ao processar imagem'));
         img.src = dataUrl;
@@ -1429,7 +1400,8 @@
 
   const setLogo = async (dataUrl, name) => {
     try {
-      const compressed = await ImageProcessor.compress(dataUrl, 300, 0.85);
+      // CORREÇÃO: Força 'image/png' e qualidade 0.9 para logos manterem a transparência
+      const compressed = await ImageProcessor.compress(dataUrl, 300, 0.9, 'image/png');
       state.logo = compressed; state.logoName = name || 'Logo da loja';
       await DB.setConfig('logo', { data: compressed, name: state.logoName });
       dom.flyerLogo.src = compressed; dom.logoName.textContent = state.logoName; toggleLogo(state.showLogo);
@@ -1477,14 +1449,54 @@
   };
 
   let cropper = null, scaleX = 1;
-  const destroyCropper = () => { if (cropper) { cropper.destroy(); cropper = null; } dom.cropImage.removeAttribute('src'); scaleX = 1; };
+  
+  const destroyCropper = () => { 
+    if (cropper) { 
+      cropper.destroy(); 
+      cropper = null; 
+    } 
+    dom.cropImage.removeAttribute('src'); 
+    scaleX = 1; 
+  };
+
   const openCropper = (dataUrl) => {
     if (typeof Cropper === 'undefined') { toast('Cropper.js não carregou.', 'error'); return; }
-    dom.cropDialog.showModal(); dom.cropImage.src = dataUrl;
-    requestAnimationFrame(() => {
-      cropper = new Cropper(dom.cropImage, { aspectRatio: 3 / 4, viewMode: 1, dragMode: 'move', autoCropArea: 0.96, responsive: true, restore: false, guides: true, center: true, highlight: false, background: true, checkOrientation: true, toggleDragModeOnDblclick: false, cropBoxMovable: false, cropBoxResizable: false });
-    });
+    
+    dom.cropDialog.showModal();
+    const img = dom.cropImage;
+    
+    // CORREÇÃO: Limpa instâncias anteriores para evitar memory leaks e bugs de sobreposição
+    if (cropper) {
+      cropper.destroy();
+      cropper = null;
+    }
+    
+    // CORREÇÃO: Aguarda a imagem carregar no DOM antes de calcular as dimensões do corte
+    img.onload = () => {
+      setTimeout(() => {
+        cropper = new Cropper(img, {
+          aspectRatio: 3 / 4,
+          viewMode: 1,
+          dragMode: 'move',
+          autoCropArea: 0.96,
+          responsive: true,
+          restore: false,
+          guides: true,
+          center: true,
+          highlight: false,
+          background: false, // CORREÇÃO: Remove o fundo xadrez/cinza padrão para evitar confusão visual
+          checkOrientation: true,
+          toggleDragModeOnDblclick: false,
+          cropBoxMovable: false,
+          cropBoxResizable: false
+        });
+      }, 100); // 100ms garante que o browser finalizou o paint do <dialog>
+    };
+    
+    // Define o src por último para disparar o onload de forma controlada
+    img.src = dataUrl;
   };
+
   const closeCropper = () => { if (dom.cropDialog.open) dom.cropDialog.close(); };
   const handleCropAction = (action) => {
     if (!cropper) return;
@@ -1529,72 +1541,44 @@
     } catch (error) { toast('Erro ao processar a logo.', 'error'); }
   };
 
-  // ============================================================
-  // CORREÇÃO CRÍTICA DA EXPORTAÇÃO
-  // ============================================================
   const buildExportNode = (themeId) => {
-    // Clona o flyer original
     const clone = dom.flyer.cloneNode(true); 
-    
-    // Remove IDs duplicados (html2canvas pode confundir)
     clone.removeAttribute('id');
     $$('[id]', clone).forEach((node) => node.removeAttribute('id'));
-    
-    // Aplica o tema correto (garante que as variáveis CSS --scrim, --price-bg etc. existam)
     clone.classList.remove(...THEMES.map((t) => `theme-${t.id}`)); 
     clone.classList.add(`theme-${themeId}`);
-    
-    // CORREÇÃO: Força dimensões explícitas no clone (essencial para html2canvas)
     clone.style.width = `${CANVAS_W}px`;
     clone.style.height = `${CANVAS_H}px`;
     clone.style.position = 'relative';
-    clone.style.overflow = 'hidden'; // MANTÉM overflow hidden (NÃO visible!)
+    clone.style.overflow = 'hidden';
     clone.style.transform = 'none';
     clone.style.margin = '0';
     clone.style.padding = '0';
-    
-    // CORREÇÃO: Adiciona classe .export-ready que esconde UI de edição
-    // via CSS (display:none nos ::before e .resize-handle)
-    // MAS MANTÉM a classe .draggable (que tem position:absolute!)
     $$('.draggable', clone).forEach((el) => {
       el.classList.add('export-ready');
       el.classList.remove('is-dragging', 'is-resizing');
     });
-    
-    // Remove apenas os handles de resize (elementos separados)
     $$('[data-resize-handle]', clone).forEach((el) => el.remove());
-    
     return clone;
   };
 
   const renderThemeToCanvas = async (themeId) => {
-    // Garante que o exportHost está limpo
     dom.exportHost.innerHTML = '';
-    
     const node = buildExportNode(themeId); 
     dom.exportHost.appendChild(node);
-    
     try {
-      // 1. Aguarda fontes do documento estarem prontas
       await document.fonts.ready;
-      
-      // 2. Aguarda todas as imagens do clone carregarem
       const images = $$('img', node);
       await Promise.all(images.map((img) => {
         if (img.complete && img.naturalHeight !== 0) return Promise.resolve();
         return new Promise((resolve) => {
           img.onload = resolve;
           img.onerror = resolve;
-          // Timeout de segurança
           setTimeout(resolve, 3000);
         });
       }));
-      
-      // 3. Aguarda um frame para os estilos CSS (variáveis do tema) serem aplicados
       await yieldToUI();
-      await yieldToUI(); // Duplo yield para garantir
-      
-      // CORREÇÃO: Configuração otimizada do html2canvas
+      await yieldToUI();
       const canvas = await html2canvas(node, {
         scale: EXPORT_SCALE,
         width: CANVAS_W,
@@ -1605,7 +1589,6 @@
         logging: false,
         removeContainer: true,
         imageTimeout: 15000,
-        // CORREÇÃO: Força o viewport do html2canvas a corresponder ao elemento
         windowWidth: CANVAS_W,
         windowHeight: CANVAS_H,
         scrollX: 0,
@@ -1613,7 +1596,6 @@
         x: 0,
         y: 0
       });
-      
       return canvas;
     } finally { 
       dom.exportHost.innerHTML = '';
@@ -1728,7 +1710,6 @@
     if (!silent) {
       dom.btnSaveAnuncio.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i>';
     }
-    
     try {
       const success = await StorageManager.saveCurrent();
       if (success) {
@@ -1840,12 +1821,10 @@
     async _executeAutoSave() {
       const now = Date.now();
       const timeSinceLastSave = now - this._lastSaveTime;
-      
       if (timeSinceLastSave < this.MIN_INTERVAL_MS) {
         this._debouncedSave();
         return;
       }
-
       try {
         await performSave(true);
         this._lastSaveTime = Date.now();
@@ -1895,11 +1874,9 @@
     init() {
       document.addEventListener('keydown', (e) => this._handleKeydown(e));
     },
-
     _handleKeydown(e) {
       const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
       const modKey = isMac ? e.metaKey : e.ctrlKey;
-
       if (e.key === 'Escape') {
         const openDialogs = $$('dialog[open]');
         if (openDialogs.length > 0) {
@@ -1913,7 +1890,6 @@
         }
         return;
       }
-
       if (modKey && (e.key === 's' || e.key === 'S')) {
         e.preventDefault();
         const encarteActive = $('#moduloEncarte').classList.contains('active');
@@ -1923,7 +1899,6 @@
         }
         return;
       }
-
       if (modKey && (e.key === 'n' || e.key === 'N')) {
         e.preventDefault();
         const encarteActive = $('#moduloEncarte').classList.contains('active');
@@ -1934,7 +1909,6 @@
         }
         return;
       }
-
       if (modKey && (e.key === 'e' || e.key === 'E')) {
         e.preventDefault();
         const encarteActive = $('#moduloEncarte').classList.contains('active');
@@ -2252,47 +2226,23 @@
   });
   dom.form.addEventListener('submit', (event) => event.preventDefault());
 
-  /*dom.btnCalc.addEventListener('click', () => {
+  dom.btnCalc.addEventListener('click', () => {
     const base = priceToNumber(state.fields.priceBase);
-    if (base <= 0) { toast('Informe o preço normal primeiro.', 'error'); return; }
-    state.fields.price3x = numberToCurrency(Math.round(base * 0.80 * 100) / 100);
-    state.fields.pricePix = numberToCurrency(Math.round(base * 0.80 * 100) / 100);
-    $('#price3x').value = state.fields.price3x; $('#pricePix').value = state.fields.pricePix;
+    if (base <= 0) { 
+      toast('Informe o preço normal primeiro.', 'error'); 
+      return; 
+    }
+    const totalComDesconto = base * 0.80;
+    const valorParcela = Math.round((totalComDesconto / 3) * 100) / 100;
+    state.fields.price3x = numberToCurrency(valorParcela);
+    state.fields.pricePix = numberToCurrency(totalComDesconto);
+    $('#price3x').value = state.fields.price3x; 
+    $('#pricePix').value = state.fields.pricePix;
     scheduleRender(); 
     AutoSaveManager.schedule();
-    toast(`3x: R$ ${state.fields.price3x} · PIX: R$ ${state.fields.pricePix}`, 'success');
-  });*/
-  ////////////////////////////////
-dom.btnCalc.addEventListener('click', () => {
-  const base = priceToNumber(state.fields.priceBase);
-  
-  if (base <= 0) { 
-    toast('Informe o preço normal primeiro.', 'error'); 
-    return; 
-  }
+    toast(`3x de R$ ${state.fields.price3x} · PIX: R$ ${state.fields.pricePix}`, 'success');
+  });
 
-  // 1. Calcula o total com 20% de desconto (80% do valor base)
-  const totalComDesconto = base * 0.80;
-  
-  // 2. Calcula o valor de cada parcela (dividido por 3) e arredonda para 2 casas decimais
-  const valorParcela = Math.round((totalComDesconto / 3) * 100) / 100;
-
-  // 3. Atualiza o estado: price3x recebe o valor da parcela, pricePix recebe o total à vista
-  state.fields.price3x = numberToCurrency(valorParcela);
-  state.fields.pricePix = numberToCurrency(totalComDesconto);
-
-  // 4. Atualiza o DOM
-  $('#price3x').value = state.fields.price3x; 
-  $('#pricePix').value = state.fields.pricePix;
-
-  // 5. Aciona processos secundários
-  scheduleRender(); 
-  AutoSaveManager.schedule();
-  
-  // 6. Feedback ao usuário com a formatação clara de "3x de"
-  toast(`3x de R$ ${state.fields.price3x} · PIX: R$ ${state.fields.pricePix}`, 'success');
-});
-  ////////////////////////////////////
   dom.fileInput.addEventListener('change', (event) => { ingestFile(event.target.files[0]); event.target.value = ''; });
   dom.btnRecrop.addEventListener('click', () => { if (state.source) openCropper(state.source); });
   dom.btnResetImg.addEventListener('click', () => {
