@@ -2252,7 +2252,7 @@
   });
   dom.form.addEventListener('submit', (event) => event.preventDefault());
 
-  dom.btnCalc.addEventListener('click', () => {
+  /*dom.btnCalc.addEventListener('click', () => {
     const base = priceToNumber(state.fields.priceBase);
     if (base <= 0) { toast('Informe o preço normal primeiro.', 'error'); return; }
     state.fields.price3x = numberToCurrency(Math.round(base * 0.80 * 100) / 100);
@@ -2261,8 +2261,38 @@
     scheduleRender(); 
     AutoSaveManager.schedule();
     toast(`3x: R$ ${state.fields.price3x} · PIX: R$ ${state.fields.pricePix}`, 'success');
-  });
+  });*/
+  ////////////////////////////////
+dom.btnCalc.addEventListener('click', () => {
+  const base = priceToNumber(state.fields.priceBase);
+  
+  if (base <= 0) { 
+    toast('Informe o preço normal primeiro.', 'error'); 
+    return; 
+  }
 
+  // 1. Calcula o total com 20% de desconto (80% do valor base)
+  const totalComDesconto = base * 0.80;
+  
+  // 2. Calcula o valor de cada parcela (dividido por 3) e arredonda para 2 casas decimais
+  const valorParcela = Math.round((totalComDesconto / 3) * 100) / 100;
+
+  // 3. Atualiza o estado: price3x recebe o valor da parcela, pricePix recebe o total à vista
+  state.fields.price3x = numberToCurrency(valorParcela);
+  state.fields.pricePix = numberToCurrency(totalComDesconto);
+
+  // 4. Atualiza o DOM
+  $('#price3x').value = state.fields.price3x; 
+  $('#pricePix').value = state.fields.pricePix;
+
+  // 5. Aciona processos secundários
+  scheduleRender(); 
+  AutoSaveManager.schedule();
+  
+  // 6. Feedback ao usuário com a formatação clara de "3x de"
+  toast(`3x de R$ ${state.fields.price3x} · PIX: R$ ${state.fields.pricePix}`, 'success');
+});
+  ////////////////////////////////////
   dom.fileInput.addEventListener('change', (event) => { ingestFile(event.target.files[0]); event.target.value = ''; });
   dom.btnRecrop.addEventListener('click', () => { if (state.source) openCropper(state.source); });
   dom.btnResetImg.addEventListener('click', () => {
