@@ -2256,7 +2256,7 @@
     const base = priceToNumber(state.fields.priceBase);
     if (base <= 0) { toast('Informe o preço normal primeiro.', 'error'); return; }
     state.fields.price3x = numberToCurrency(Math.round(base * 0.80 * 100) / 100);
-    state.fields.pricePix = numberToCurrency(Math.round(base * 0.75 * 100) / 100);
+    state.fields.pricePix = numberToCurrency(Math.round(base * 0.80 * 100) / 100);
     $('#price3x').value = state.fields.price3x; $('#pricePix').value = state.fields.pricePix;
     scheduleRender(); 
     AutoSaveManager.schedule();
