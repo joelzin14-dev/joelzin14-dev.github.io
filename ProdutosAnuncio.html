@@ -120,7 +120,7 @@
       <strong id="totalNormal" class="text-base text-zinc-300 line-through decoration-zinc-500">R$ 0,00</strong>
     </div>
     <div class="mb-3 flex items-center justify-between text-sm">
-      <span class="text-zinc-400">Total promo (-20% PIX/cartão até 3x):</span>
+      <span class="text-zinc-400">Total promo (PIX/cartão até 3x):</span>
       <strong id="totalCarrinho" class="font-display text-lg text-ws-accent">R$ 0,00</strong>
     </div>
     <div class="grid grid-cols-2 gap-2">
@@ -195,39 +195,49 @@ function salvarCarrinho() {
 const fmtBRL = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const $ = sel => document.querySelector(sel);
 
+// Escapa HTML para inserir dados do usuário/localStorage com segurança (anti-XSS)
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Remove acentos e normaliza para busca (ex.: "Picanha" encontra "picanha")
+const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 // Preço promocional com 20% de desconto (PIX ou cartão até 3x)
 const precoPromo = p => p.preco * (1 - DESCONTO);
 // Valor da parcela no cartão (3x com o desconto aplicado)
 const parcelaCartao = p => precoPromo(p) / PARCELAS_CARTAO;
 
-function produtoImagemHTML(p) {
-  if (p.imagem) {
-    return `<img src="${p.imagem}" alt="${p.nome}" loading="lazy" class="h-32 w-full object-cover">`;
+// Sanitiza URLs de imagem: só aceita http(s), dados base64 ou caminhos relativos
+const urlSegura = u => /^(https?:\/\/|data:image\/|\.?\/)/i.test(String(u || '')) && !/^javascript:/i.test(String(u));
+
+function produtoImagemHTML(p, sizeCls = 'h-32 w-full') {
+  if (p.imagem && urlSegura(p.imagem)) {
+    return `<img src="${esc(p.imagem)}" alt="${esc(p.nome)}" loading="lazy" class="${sizeCls} object-cover">`;
   }
   const emoji = EMOJI_POR_CATEGORIA[p.categoria] || EMOJI_POR_CATEGORIA['Outros'];
-  return `<div class="grid h-32 w-full place-items-center bg-gradient-to-br from-zinc-800 to-zinc-900 text-5xl">${emoji}</div>`;
+  return `<div class="grid ${sizeCls} place-items-center bg-gradient-to-br from-zinc-800 to-zinc-900 text-5xl">${emoji}</div>`;
 }
 
 // ---------- renderização ----------
 function renderChips() {
   const cats = ['Todas', ...new Set(produtos.map(p => p.categoria))];
   $('#chipsCategorias').innerHTML = cats.map(c =>
-    `<button class="chip ${c === categoriaAtiva ? 'chip-active' : ''}" data-cat="${c}">${c}</button>`
+    `<button class="chip ${c === categoriaAtiva ? 'chip-active' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`
   ).join('');
 }
 
 function filtrarProdutos() {
-  const t = termoBusca.trim().toLowerCase();
+  const t = norm(termoBusca.trim());
+  // Copia a lista antes de ordenar para não reordenar o array original (produtos)
   let lista = produtos.filter(p => {
     const okCat = categoriaAtiva === 'Todas' || p.categoria === categoriaAtiva;
-    const okBusca = !t || [p.nome, p.categoria, p.descricao || ''].join(' ').toLowerCase().includes(t);
+    const okBusca = !t || norm([p.nome, p.categoria, p.descricao || ''].join(' ')).includes(t);
     return okCat && okBusca;
   });
   switch (ordenacao) {
     case 'preco-asc':  lista.sort((a, b) => a.preco - b.preco); break;
     case 'preco-desc': lista.sort((a, b) => b.preco - a.preco); break;
-    case 'recents':    lista.sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || '')); break;
-    default:           lista.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    case 'recents':    lista.sort((a, b) => String(b.criadoEm || '').localeCompare(String(a.criadoEm || ''))); break;
+    default:           lista.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
   }
   return lista;
 }
@@ -239,22 +249,23 @@ function renderGrid() {
   $('#statusMsg').textContent =
     `${lista.length} produto${lista.length !== 1 ? 's' : ''} • ${carrinho.size} selecionado${carrinho.size !== 1 ? 's' : ''} para o anúncio`;
 
+  const pctOff = Math.round(DESCONTO * 100);
   grid.innerHTML = lista.map(p => {
     const selecionado = carrinho.has(p.id);
     return `
     <article class="card-prod ${selecionado ? 'ring-2 ring-ws-accent' : ''}">
       ${p.destaque ? '<span class="absolute left-2 top-2 z-10 rounded-md bg-red-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white shadow">Oferta</span>' : ''}
-      <span class="absolute right-2 top-2 z-10 rounded-md bg-emerald-500 px-2 py-0.5 text-[10px] font-extrabold text-zinc-900 shadow">PROMO -20%</span>
+      <span class="absolute right-2 top-2 z-10 rounded-md bg-emerald-500 px-2 py-0.5 text-[10px] font-extrabold text-zinc-900 shadow">PROMO -${pctOff}%</span>
       ${produtoImagemHTML(p)}
       <div class="flex flex-1 flex-col gap-1 p-3">
-        <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-500">${p.categoria}</span>
-        <h3 class="text-sm font-semibold leading-snug">${p.nome}</h3>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-500">${esc(p.categoria)}</span>
+        <h3 class="text-sm font-semibold leading-snug">${esc(p.nome)}</h3>
         <div class="mt-auto space-y-1 pt-2">
           <p class="text-xs text-zinc-400">Normal: <strong class="text-zinc-200 line-through decoration-zinc-500">${fmtBRL(p.preco)}</strong></p>
-          <p class="font-display text-xl font-bold text-emerald-400">${fmtBRL(precoPromo(p))} <span class="text-[10px] font-semibold uppercase text-zinc-500">no PIX ou cartão (-20%)</span></p>
+          <p class="font-display text-xl font-bold text-emerald-400">${fmtBRL(precoPromo(p))} <span class="text-[10px] font-semibold uppercase text-zinc-500">no PIX ou cartão (-${pctOff}%)</span></p>
           <p class="text-xs text-zinc-400">ou ${PARCELAS_CARTAO}x de ${fmtBRL(parcelaCartao(p))} <span class="text-zinc-600">no cartão (promo)</span></p>
         </div>
-        <button class="btn-${selecionado ? 'accent' : 'ghost'} mt-2 w-full !py-1.5 !text-[11px]" data-toggle="${p.id}">
+        <button class="btn-${selecionado ? 'accent' : 'ghost'} mt-2 w-full !py-1.5 !text-[11px]" data-toggle="${p.id}" aria-pressed="${selecionado}">
           <i class="fa-solid ${selecionado ? 'fa-check' : 'fa-plus'}"></i>
           ${selecionado ? 'No anúncio' : 'Adicionar'}
         </button>
@@ -271,19 +282,19 @@ function renderCarrinho() {
   const itens = produtos.filter(p => carrinho.has(p.id));
   $('#listaCarrinho').innerHTML = itens.length ? itens.map(p => `
     <div class="flex items-center gap-3 rounded-xl border border-ws-border bg-zinc-900 p-2">
-      <div class="h-12 w-12 shrink-0 overflow-hidden rounded-lg">${produtoImagemHTML(p).replace('h-32 w-full','h-full w-full')}</div>
+      <div class="h-12 w-12 shrink-0 overflow-hidden rounded-lg">${produtoImagemHTML(p, 'h-full w-full')}</div>
       <div class="min-w-0 flex-1">
-        <p class="truncate text-sm font-semibold">${p.nome}</p>
-        <p class="text-xs text-zinc-500">${p.categoria} · Promo: ${fmtBRL(precoPromo(p))}</p>
+        <p class="truncate text-sm font-semibold">${esc(p.nome)}</p>
+        <p class="text-xs text-zinc-500">${esc(p.categoria)} · Promo: ${fmtBRL(precoPromo(p))}</p>
       </div>
       <span class="font-display text-sm text-ws-accent">${fmtBRL(precoPromo(p))}</span>
-      <button class="text-zinc-500 transition hover:text-red-400" data-remove="${p.id}" title="Remover">
+      <button class="text-zinc-500 transition hover:text-red-400" data-remove="${p.id}" title="Remover" aria-label="Remover ${esc(p.nome)} dos selecionados">
         <i class="fa-solid fa-xmark"></i>
       </button>
     </div>`).join('')
     : '<p class="py-10 text-center text-sm text-zinc-500">Nenhum produto selecionado ainda.</p>';
 
-  $('#totalNormal').textContent = fmtBRL(itens.reduce((s, p) => s + p.preco, 0));
+  $('#totalNormal').textContent = fmtBRL(itens.reduce((s, p) => s + Number(p.preco || 0), 0));
   $('#totalCarrinho').textContent = fmtBRL(itens.reduce((s, p) => s + precoPromo(p), 0));
 }
 
@@ -332,22 +343,30 @@ $('#btnExportar').addEventListener('click', () => {
   // Exporta já com os preços da promoção (-20% no PIX e no cartão até 3x)
   const dados = itens.map(p => ({
     ...p,
-    precoOriginal: p.preco,
+    precoOriginal: Number(p.preco),
     precoPromocional: Number(precoPromo(p).toFixed(2)),
     parcelaCartao: Number(parcelaCartao(p).toFixed(2)),
-    condicao: `Promoção -${DESCONTO * 100}% no PIX ou cartão até ${PARCELAS_CARTAO}x`
+    condicao: `Promoção -${Math.round(DESCONTO * 100)}% no PIX ou cartão até ${PARCELAS_CARTAO}x`
   }));
   const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
+  a.href = url;
   a.download = 'anuncio-produtos.json';
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(a.href);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
-// Ctrl+S exporta rapidamente
+// Ctrl/Cmd+S exporta rapidamente (ignora quando o foco estiver em campos de texto)
 document.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('#btnExportar').click(); }
+  const alvo = e.target;
+  const digitando = alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.isContentEditable);
+  if ((e.ctrlKey || e.metaKey) && !digitando && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    $('#btnExportar').click();
+  }
   if (e.key === 'Escape') fecharPainel();
 });
 
@@ -355,7 +374,12 @@ document.addEventListener('keydown', e => {
 (function init() {
   const custom = carregarCustomizados();
   produtos = [...PRODUTOS_BASE, ...custom];
-  try { carrinho = new Set(JSON.parse(localStorage.getItem(LS_KEY_CARRINHO)) || []); } catch {}
+  try {
+    const ids = JSON.parse(localStorage.getItem(LS_KEY_CARRINHO)) || [];
+    // Mantém apenas IDs que ainda existem na lista de produtos (evita "fantasmas" no total)
+    const validos = new Set(produtos.map(p => p.id));
+    carrinho = new Set(ids.filter(id => validos.has(Number(id))).map(Number));
+  } catch {}
   renderTudo();
 })();
 </script>
