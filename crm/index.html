@@ -99,25 +99,11 @@
 <section id="tela-login" class="screen ativo">
   <div class="box">
     <h2>Entrar no CRM</h2>
-    <p>Digite a senha. Depois vamos enviar um código de confirmação no seu WhatsApp.</p>
+    <p>Digite a senha para entrar.</p>
     <input id="senha" type="password" placeholder="Senha" autocomplete="current-password">
     <button class="btn" id="btn-entrar">Entrar</button>
     <div class="erro" id="erro-login"></div>
     <div class="info" id="info-login"></div>
-  </div>
-</section>
-
-<!-- TELA 1B: CÓDIGO DE CONFIRMAÇÃO (2FA NO WHATSAPP) -->
-<section id="tela-codigo" class="screen">
-  <div class="box">
-    <h2>Código de confirmação</h2>
-    <p>Enviamos um código de 6 números no seu WhatsApp. Digite aqui para entrar.</p>
-    <input id="codigo" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code">
-    <button class="btn" id="btn-verificar">Verificar</button>
-    <button class="btn btn-pequeno" id="btn-reenviar" style="background:#202c33;">Reenviar código</button>
-    <div class="erro" id="erro-codigo"></div>
-    <div class="info" id="info-codigo"></div>
-    <p style="margin-top:16px;"><a href="#" id="voltar-senha" style="color:#00a884;">Usar outra senha</a></p>
   </div>
 </section>
 
@@ -195,7 +181,7 @@ function classeEtiqueta(nome) {
 
 /* ============================================================ */
 const $ = (id) => document.getElementById(id);
-const telaLogin = $('tela-login'), telaCodigo = $('tela-codigo'), telaChats = $('tela-chats'), telaChat = $('tela-chat');
+const telaLogin = $('tela-login'), telaChats = $('tela-chats'), telaChat = $('tela-chat');
 let tokenSessao = null; // token da sessão (30 dias); a senha nunca fica guardada
 let materialDerivadoB64 = ''; // 64 bytes derivados da senha (base64) — nunca a senha em si
 let chatAtual = null; // { jid, name }
@@ -369,7 +355,7 @@ function aoReceberPush(dados) {
 
 /* ---------- utilidades de tela ---------- */
 function mostrar(tela) {
-  [telaLogin, telaCodigo, telaChats, telaChat].forEach(t => t.classList.remove('ativo'));
+  [telaLogin, telaChats, telaChat].forEach(t => t.classList.remove('ativo'));
   tela.classList.add('ativo');
   $('btn-voltar').hidden = (tela !== telaChat);
   $('btn-sair').hidden = (tela === telaLogin);
@@ -396,14 +382,13 @@ function normalizar(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
-/* ---------- login: senha -> código no WhatsApp -> sessão de 30 dias ---------- */
+/* ---------- login: senha -> sessão de 30 dias ---------- */
 async function entrarNaLista() {
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
   } catch (e) { /* som indisponível: segue silencioso */ }
   $('senha').value = '';
-  $('codigo').value = '';
   $('titulo').textContent = 'Conversas';
   $('status-canal').textContent = 'Canal seguro ativo (' + brokerNome + ') · mensagens cifradas';
   mostrar(telaChats);
@@ -435,34 +420,6 @@ async function entrar() {
     await conectarComFallback();
     const resp = await chamar('auth');
     $('info-login').classList.remove('mostrar');
-    if (resp && resp.codeSent) {
-      mostrar(telaCodigo);
-      $('codigo').value = '';
-      mostrarErro('erro-codigo', '');
-      mostrarInfo('info-codigo', resp.alreadySent
-        ? 'O código já foi enviado no seu WhatsApp. Digite os 6 números aqui.'
-        : 'Código enviado no seu WhatsApp. Digite os 6 números aqui.');
-      $('codigo').focus();
-    } else {
-      await entrarNaLista();
-    }
-  } catch (e) {
-    desconectar();
-    $('info-login').classList.remove('mostrar');
-    mostrarErro('erro-login', e.message);
-  } finally {
-    btn.disabled = false; btn.textContent = 'Entrar';
-  }
-}
-async function verificarCodigo() {
-  const btn = $('btn-verificar');
-  const codigo = $('codigo').value.trim();
-  mostrarErro('erro-codigo', '');
-  mostrarInfo('info-codigo', '');
-  if (!/^\d{6}$/.test(codigo)) { mostrarErro('erro-codigo', 'Digite os 6 números do código.'); return; }
-  btn.disabled = true; btn.textContent = 'Verificando...';
-  try {
-    const resp = await chamar('verify-code', { code: codigo });
     if (resp && resp.token) {
       tokenSessao = resp.token;
       try {
@@ -471,34 +428,13 @@ async function verificarCodigo() {
     }
     await entrarNaLista();
   } catch (e) {
-    mostrarErro('erro-codigo', e.message);
+    desconectar();
+    $('info-login').classList.remove('mostrar');
+    mostrarErro('erro-login', e.message);
   } finally {
-    btn.disabled = false; btn.textContent = 'Verificar';
+    btn.disabled = false; btn.textContent = 'Entrar';
   }
 }
-async function reenviarCodigo() {
-  const btn = $('btn-reenviar');
-  mostrarErro('erro-codigo', '');
-  mostrarInfo('info-codigo', '');
-  btn.disabled = true;
-  try {
-    await chamar('request-code');
-    mostrarInfo('info-codigo', 'Novo código enviado no seu WhatsApp.');
-  } catch (e) {
-    mostrarErro('erro-codigo', e.message);
-  } finally {
-    btn.disabled = false;
-  }
-}
-$('btn-verificar').addEventListener('click', verificarCodigo);
-$('codigo').addEventListener('keydown', e => { if (e.key === 'Enter') verificarCodigo(); });
-$('btn-reenviar').addEventListener('click', reenviarCodigo);
-$('voltar-senha').addEventListener('click', e => {
-  e.preventDefault();
-  desconectar();
-  mostrar(telaLogin);
-  $('senha').focus();
-});
 $('btn-entrar').addEventListener('click', entrar);
 $('senha').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
 
