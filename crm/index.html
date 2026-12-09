@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CRM WhatsApp — Joel</title>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: #0b141a; color: #e9edef; min-height: 100vh; }
@@ -23,6 +24,7 @@
   .erro.mostrar { display: block; }
   .info { display: none; margin-top: 12px; padding: 12px; border-radius: 10px; background: #1d2f38; color: #a5d6ff; font-size: 14px; line-height: 1.5; }
   .info.mostrar { display: block; }
+  .status-canal { padding: 10px 16px 0; color: #8696a0; font-size: 12px; }
   /* lista de conversas */
   .chat-item { display: flex; gap: 12px; padding: 13px 16px; border-bottom: 1px solid #1f2c34; cursor: pointer; align-items: center; }
   .chat-item:active { background: #202c33; }
@@ -68,6 +70,7 @@
 
 <!-- TELA 2: LISTA DE CONVERSAS -->
 <section id="tela-chats" class="screen">
+  <div class="status-canal" id="status-canal"></div>
   <div id="lista-chats"></div>
   <div class="erro" id="erro-chats" style="margin:12px 16px;"></div>
 </section>
@@ -84,10 +87,18 @@
 
 <script>
 /* ============================================================
-   CONFIGURAÇÃO — TROQUE AQUI O ENDEREÇO DO TÚNEL DO BOT
-   (o endereço público https que aponta para a porta 3456)
+   TRANSPORTE — canal seguro via MQTT criptografado (sem túnel)
+   Esta página e o bot se falam por um broker MQTT público, mas
+   TUDO viaja cifrado com AES-256-GCM usando a chave derivada da
+   senha digitada. O broker só vê texto cifrado e a senha nunca
+   sai desta página. O tópico também é derivado da senha.
+   API_BASE abaixo fica guardada como opção futura de túnel.
    ============================================================ */
-const API_BASE = 'https://SEU-TUNEL-AQUI';
+const API_BASE = 'https://SEU-TUNEL-AQUI'; // opção futura (túnel), não usada hoje
+const BROKERS = [
+  { url: 'wss://broker.emqx.io:8084/mqtt', nome: 'EMQX' },
+  { url: 'wss://test.mosquitto.org:8081/', nome: 'Mosquitto' },
+];
 
 /* ============================================================ */
 const $ = (id) => document.getElementById(id);
@@ -96,6 +107,119 @@ let senha = sessionStorage.getItem('crm-senha') || '';
 let chatAtual = null; // { jid, name }
 let timerChats = null, timerMsgs = null;
 
+/* ---------- criptografia (WebCrypto, AES-256-GCM) ---------- */
+const enc = new TextEncoder(), dec = new TextDecoder();
+let chaveCrypto = null, topicoBase = '', brokerNome = '';
+function bufToB64(buf) {
+  const bytes = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return btoa(s);
+}
+function b64ToBuf(b64) {
+  const s = atob(b64);
+  const bytes = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+  return bytes;
+}
+async function prepararCripto(s) {
+  const digest = await crypto.subtle.digest('SHA-256', enc.encode(s));
+  chaveCrypto = await crypto.subtle.importKey('raw', digest, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+  topicoBase = 'joel-crm/' + hex.slice(0, 32);
+}
+async function cifrar(obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, chaveCrypto, enc.encode(JSON.stringify(obj)));
+  const out = new Uint8Array(12 + ct.byteLength);
+  out.set(iv, 0); out.set(new Uint8Array(ct), 12);
+  return bufToB64(out.buffer);
+}
+async function decifrar(b64) {
+  const buf = b64ToBuf(b64);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, chaveCrypto, buf.slice(12));
+  return JSON.parse(dec.decode(pt));
+}
+
+/* ---------- MQTT ---------- */
+let cliente = null, conectado = false;
+let pendentes = {}; // id -> { resolve, reject, timer }
+let proximoId = 1;
+
+function conectar(brokerIdx) {
+  return new Promise((resolve, reject) => {
+    let resolvido = false;
+    const broker = BROKERS[brokerIdx];
+    const c = mqtt.connect(broker.url, {
+      clientId: 'joel-crm-web-' + Math.random().toString(16).slice(2, 10),
+      clean: true,
+      connectTimeout: 15000,
+      reconnectPeriod: 0,
+    });
+    const timer = setTimeout(() => {
+      if (!resolvido) { try { c.end(true); } catch (e) {} reject(new Error('tempo esgotado')); }
+    }, 20000);
+    c.on('connect', () => {
+      conectado = true;
+      brokerNome = broker.nome;
+      cliente = c;
+      c.options.reconnectPeriod = 5000; // se cair, reconecta sozinho no mesmo broker
+      c.subscribe([topicoBase + '/resp', topicoBase + '/push'], { qos: 1 }, (err) => {
+        if (err) { if (!resolvido) { resolvido = true; clearTimeout(timer); reject(err); } return; }
+        if (!resolvido) { resolvido = true; clearTimeout(timer); resolve(); }
+      });
+    });
+    c.on('message', async (topico, payload) => {
+      let dados;
+      try { dados = await decifrar(payload.toString()); } catch (e) { return; /* não é nossa: ignora */ }
+      if (topico === topicoBase + '/resp') {
+        const p = pendentes[dados.id];
+        if (!p) return;
+        delete pendentes[dados.id];
+        clearTimeout(p.timer);
+        if (dados.ok === false) p.reject(new Error(dados.error || 'Erro do servidor.'));
+        else p.resolve(dados);
+      } else if (topico === topicoBase + '/push') {
+        aoReceberPush(dados);
+      }
+    });
+    c.on('close', () => { conectado = false; });
+    c.on('error', () => { /* tratado pelo timeout e pelo close */ });
+  });
+}
+async function conectarComFallback() {
+  for (let i = 0; i < BROKERS.length; i++) {
+    try { await conectar(i); return; }
+    catch (e) { /* tenta o próximo broker */ }
+  }
+  throw new Error('Não consegui conectar ao canal seguro. Verifique sua internet e tente de novo.');
+}
+function desconectar() {
+  Object.values(pendentes).forEach(p => { clearTimeout(p.timer); p.reject(new Error('Desconectado.')); });
+  pendentes = {};
+  if (cliente) { try { cliente.end(true); } catch (e) {} cliente = null; }
+  conectado = false;
+}
+async function chamar(tipo, dados) {
+  if (!cliente || !conectado) throw new Error('Sem conexão com o canal seguro. Entre de novo.');
+  const id = 'r' + (proximoId++) + '-' + Date.now();
+  const payload = await cifrar(Object.assign({ id, type: tipo }, dados || {}));
+  cliente.publish(topicoBase + '/req', payload, { qos: 1 });
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      delete pendentes[id];
+      reject(new Error('O servidor não respondeu. Confira a senha e tente de novo.'));
+    }, 15000);
+    pendentes[id] = { resolve, reject, timer };
+  });
+}
+function aoReceberPush(dados) {
+  if (!dados || dados.type !== 'incoming') return;
+  if (telaChat.classList.contains('ativo') && chatAtual && dados.jid === chatAtual.jid) carregarMsgs();
+  else if (telaChats.classList.contains('ativo')) carregarChats();
+}
+
+/* ---------- utilidades de tela ---------- */
 function mostrar(tela) {
   [telaLogin, telaChats, telaChat].forEach(t => t.classList.remove('ativo'));
   tela.classList.add('ativo');
@@ -117,20 +241,8 @@ function formatarHora(ts) {
   if (d.toDateString() === hoje.toDateString()) return hh + ':' + mm;
   return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + hh + ':' + mm;
 }
-function apiBaseOk() {
-  return API_BASE && API_BASE.indexOf('SEU-TUNEL-AQUI') === -1 && /^https?:\/\//.test(API_BASE);
-}
-async function chamar(path, opcoes) {
-  const url = API_BASE.replace(/\/+$/, '') + path;
-  const res = await fetch(url, Object.assign({ headers: { 'Content-Type': 'application/json', 'X-Crm-Password': senha } }, opcoes || {}));
-  let dados = {};
-  try { dados = await res.json(); } catch (e) { /* sem JSON */ }
-  if (!res.ok) throw new Error(dados.error || ('Erro do servidor (' + res.status + ')'));
-  return dados;
-}
 function erroRede(e) {
-  if (!apiBaseOk()) return 'O endereço do túnel ainda não foi configurado (API_BASE no topo do arquivo).';
-  return 'Não consegui falar com o servidor. Verifique se o túnel do bot está no ar. Detalhe: ' + e.message;
+  return 'Não consegui falar com o servidor pelo canal seguro. ' + (e && e.message ? 'Detalhe: ' + e.message : 'Tente de novo.');
 }
 
 /* ---------- login ---------- */
@@ -140,19 +252,30 @@ async function entrar() {
   mostrarErro('erro-login', '');
   $('info-login').classList.remove('mostrar');
   if (!s) { mostrarErro('erro-login', 'Digite a senha.'); return; }
-  if (!apiBaseOk()) { mostrarErro('erro-login', 'O endereço do túnel ainda não foi configurado neste arquivo (API_BASE).'); return; }
+  if (typeof mqtt === 'undefined') {
+    mostrarErro('erro-login', 'Não consegui carregar a conexão segura. Verifique sua internet e tente de novo.');
+    return;
+  }
   btn.disabled = true; btn.textContent = 'Entrando...';
+  $('info-login').textContent = 'Conectando pelo canal seguro...';
+  $('info-login').classList.add('mostrar');
   try {
     senha = s;
-    await chamar('/crm-auth', { method: 'POST', body: JSON.stringify({ password: s }) });
+    await prepararCripto(s);
+    await conectarComFallback();
+    await chamar('auth');
     sessionStorage.setItem('crm-senha', s);
     $('senha').value = '';
+    $('info-login').classList.remove('mostrar');
     $('titulo').textContent = 'Conversas';
+    $('status-canal').textContent = 'Canal seguro ativo (' + brokerNome + ') · mensagens cifradas';
     mostrar(telaChats);
     await carregarChats();
     timerChats = setInterval(carregarChats, 20000);
   } catch (e) {
-    mostrarErro('erro-login', e.message === 'Senha incorreta.' ? 'Senha incorreta. Tente de novo.' : erroRede(e));
+    desconectar();
+    $('info-login').classList.remove('mostrar');
+    mostrarErro('erro-login', e.message);
   } finally {
     btn.disabled = false; btn.textContent = 'Entrar';
   }
@@ -163,7 +286,7 @@ $('senha').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); }
 /* ---------- lista de conversas ---------- */
 async function carregarChats() {
   try {
-    const dados = await chamar('/crm-chats');
+    const dados = await chamar('list-chats');
     mostrarErro('erro-chats', '');
     const lista = $('lista-chats');
     if (!dados.chats || dados.chats.length === 0) {
@@ -202,7 +325,7 @@ async function abrirChat(jid, nome) {
 async function carregarMsgs() {
   if (!chatAtual) return;
   try {
-    const dados = await chamar('/crm-messages?jid=' + encodeURIComponent(chatAtual.jid));
+    const dados = await chamar('get-messages', { jid: chatAtual.jid });
     mostrarErro('erro-chat', '');
     const box = $('msgs');
     const estavaNoFim = (window.innerHeight + window.scrollY) >= (document.body.scrollHeight - 120);
@@ -223,7 +346,7 @@ async function enviar() {
   const btn = $('btn-enviar');
   btn.disabled = true;
   try {
-    await chamar('/crm-send', { method: 'POST', body: JSON.stringify({ password: senha, jid: chatAtual.jid, text: texto }) });
+    await chamar('send', { jid: chatAtual.jid, text: texto });
     input.value = '';
     await carregarMsgs();
     window.scrollTo(0, document.body.scrollHeight);
@@ -252,19 +375,15 @@ $('btn-sair').addEventListener('click', () => {
   senha = '';
   sessionStorage.removeItem('crm-senha');
   chatAtual = null;
+  desconectar();
   $('titulo').textContent = 'CRM WhatsApp';
   mostrar(telaLogin);
 });
 
 /* ---------- início: sessão já logada ---------- */
 if (senha) {
-  if (!apiBaseOk()) {
-    $('info-login').textContent = 'O endereço do túnel ainda não foi configurado (API_BASE no topo do arquivo).';
-    $('info-login').classList.add('mostrar');
-  } else {
-    $('senha').value = senha;
-    entrar();
-  }
+  $('senha').value = senha;
+  entrar();
 }
 </script>
 </body>
