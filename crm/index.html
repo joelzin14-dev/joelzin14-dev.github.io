@@ -145,8 +145,9 @@
    TRANSPORTE — canal seguro via MQTT criptografado (sem túnel)
    Esta página e o bot se falam por um broker MQTT público, mas
    TUDO viaja cifrado com AES-256-GCM usando a chave derivada da
-   senha digitada. O broker só vê texto cifrado e a senha nunca
-   sai desta página. O tópico também é derivado da senha.
+   senha digitada (PBKDF2-SHA256, 100.000 iterações). O broker só
+   vê texto cifrado e a senha nunca sai desta página. O tópico
+   também é derivado da senha.
    API_BASE abaixo fica guardada como opção futura de túnel.
    ============================================================ */
 const API_BASE = 'https://SEU-TUNEL-AQUI'; // opção futura (túnel), não usada hoje
@@ -224,6 +225,12 @@ function atualizarTitulo() {
 }
 
 /* ---------- criptografia (WebCrypto, AES-256-GCM) ---------- */
+// Derivação v2: PBKDF2-SHA256, 100.000 iterações, salt público "joel-crm-v2".
+// Uma só derivação gera 64 bytes: os 32 primeiros são a chave AES-256-GCM
+// e os 32 últimos geram o sufixo do tópico. 100 mil iterações tornam a
+// força bruta offline cara; o login continua rápido (fração de segundo).
+const PBKDF2_SALT = 'joel-crm-v2';
+const PBKDF2_ITER = 100000;
 const enc = new TextEncoder(), dec = new TextDecoder();
 let chaveCrypto = null, topicoBase = '', brokerNome = '';
 function bufToB64(buf) {
@@ -239,9 +246,11 @@ function b64ToBuf(b64) {
   return bytes;
 }
 async function prepararCripto(s) {
-  const digest = await crypto.subtle.digest('SHA-256', enc.encode(s));
-  chaveCrypto = await crypto.subtle.importKey('raw', digest, 'AES-GCM', false, ['encrypt', 'decrypt']);
-  const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+  const base = await crypto.subtle.importKey('raw', enc.encode(s), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(PBKDF2_SALT), iterations: PBKDF2_ITER, hash: 'SHA-256' }, base, 512);
+  const bytes = new Uint8Array(bits);
+  chaveCrypto = await crypto.subtle.importKey('raw', bytes.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const hex = [...bytes.slice(32)].map(b => b.toString(16).padStart(2, '0')).join('');
   topicoBase = 'joel-crm/' + hex.slice(0, 32);
 }
 async function cifrar(obj) {
@@ -380,11 +389,12 @@ async function entrar() {
     return;
   }
   btn.disabled = true; btn.textContent = 'Entrando...';
-  $('info-login').textContent = 'Conectando pelo canal seguro...';
+  $('info-login').textContent = 'Verificando a senha...';
   $('info-login').classList.add('mostrar');
   try {
     senha = s;
     await prepararCripto(s);
+    $('info-login').textContent = 'Conectando pelo canal seguro...';
     await conectarComFallback();
     await chamar('auth');
     try {
