@@ -18,13 +18,23 @@
   .box p { color: #8696a0; font-size: 14px; margin-bottom: 16px; line-height: 1.5; }
   input[type="password"], input[type="text"] { width: 100%; padding: 13px 14px; font-size: 16px; border-radius: 10px; border: 1px solid #2a3942; background: #202c33; color: #e9edef; outline: none; }
   input:focus { border-color: #00a884; }
+  textarea { width: 100%; padding: 10px 12px; font-size: 14px; font-family: inherit; border-radius: 10px; border: 1px solid #2a3942; background: #202c33; color: #e9edef; outline: none; resize: vertical; min-height: 64px; }
+  textarea:focus { border-color: #00a884; }
+  select { padding: 8px 10px; font-size: 14px; border-radius: 8px; border: 1px solid #2a3942; background: #202c33; color: #e9edef; outline: none; }
   .btn { width: 100%; margin-top: 12px; padding: 13px; font-size: 16px; font-weight: 600; border: none; border-radius: 10px; background: #00a884; color: #fff; cursor: pointer; }
   .btn:disabled { opacity: .5; cursor: wait; }
+  .btn-pequeno { width: auto; margin-top: 8px; padding: 8px 16px; font-size: 14px; }
   .erro { display: none; margin-top: 12px; padding: 12px; border-radius: 10px; background: #3b1d1d; color: #f7b0b0; font-size: 14px; line-height: 1.5; }
   .erro.mostrar { display: block; }
   .info { display: none; margin-top: 12px; padding: 12px; border-radius: 10px; background: #1d2f38; color: #a5d6ff; font-size: 14px; line-height: 1.5; }
   .info.mostrar { display: block; }
   .status-canal { padding: 10px 16px 0; color: #8696a0; font-size: 12px; }
+  /* busca e filtros */
+  .busca-barra { padding: 10px 16px 0; }
+  .filtros { display: flex; gap: 6px; padding: 10px 16px 0; overflow-x: auto; scrollbar-width: none; }
+  .filtros::-webkit-scrollbar { display: none; }
+  .chip-filtro { flex: none; padding: 6px 12px; font-size: 13px; border-radius: 16px; border: 1px solid #2a3942; background: #202c33; color: #e9edef; cursor: pointer; }
+  .chip-filtro.ativo { background: #00a884; border-color: #00a884; color: #fff; font-weight: 600; }
   /* lista de conversas */
   .chat-item { display: flex; gap: 12px; padding: 13px 16px; border-bottom: 1px solid #1f2c34; cursor: pointer; align-items: center; }
   .chat-item:active { background: #202c33; }
@@ -36,16 +46,44 @@
   .chat-ultima { font-size: 14px; color: #8696a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
   .nao-lida { background: #00a884; color: #fff; font-size: 12px; font-weight: 700; min-width: 20px; height: 20px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; margin-top: 4px; }
   .vazio { text-align: center; color: #8696a0; padding: 40px 20px; font-size: 15px; line-height: 1.6; }
+  /* etiquetas */
+  .etiqueta { display: inline-block; font-size: 11px; font-weight: 700; color: #fff; border-radius: 8px; padding: 2px 8px; margin-top: 4px; }
+  .etiqueta.t-novo { background: #0284c7; }
+  .etiqueta.t-orcamento { background: #d97706; }
+  .etiqueta.t-aguardando { background: #9333ea; }
+  .etiqueta.t-venda { background: #16a34a; }
+  .etiqueta.t-sem { background: #6b7280; }
+  .nota-icone { color: #f59e0b; font-size: 13px; margin-left: 4px; }
+  /* resultados de busca */
+  .res-item { padding: 12px 16px; border-bottom: 1px solid #1f2c34; cursor: pointer; }
+  .res-item:active { background: #202c33; }
+  .res-nome { font-size: 14px; font-weight: 600; }
+  .res-texto { font-size: 14px; color: #8696a0; margin-top: 2px; }
+  .res-texto mark { background: #005c4b; color: #fff; border-radius: 2px; padding: 0 1px; }
+  .res-hora { font-size: 12px; color: #8696a0; margin-top: 2px; }
+  .secao-titulo { padding: 14px 16px 4px; font-size: 13px; font-weight: 700; color: #8696a0; text-transform: uppercase; letter-spacing: .5px; }
   /* conversa */
+  .cabecalho-chat { padding: 12px 16px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .cabecalho-chat label { font-size: 13px; color: #8696a0; }
+  .notas { margin: 10px 12px 0; padding: 12px; background: #111b21; border: 1px solid #1f2c34; border-radius: 10px; }
+  .notas h3 { font-size: 13px; color: #8696a0; margin-bottom: 8px; }
+  .notas .salvo { font-size: 12px; color: #00a884; margin-left: 8px; }
   #msgs { padding: 14px 12px 8px; display: flex; flex-direction: column; gap: 6px; }
   .msg { max-width: 82%; padding: 9px 12px; border-radius: 10px; font-size: 15px; line-height: 1.45; word-wrap: break-word; white-space: pre-wrap; }
   .msg small { display: block; font-size: 11px; color: #8696a0; margin-top: 3px; text-align: right; }
   .msg.recebida { background: #202c33; align-self: flex-start; border-top-left-radius: 2px; }
   .msg.enviada { background: #005c4b; align-self: flex-end; border-top-right-radius: 2px; }
+  .msg img { max-width: 100%; border-radius: 8px; display: block; margin-bottom: 4px; }
+  .msg.destaque { outline: 2px solid #00a884; outline-offset: 2px; }
+  .respostas { display: flex; gap: 6px; padding: 8px 12px 0; overflow-x: auto; scrollbar-width: none; position: sticky; bottom: 64px; }
+  .respostas::-webkit-scrollbar { display: none; }
+  .chip-resp { flex: none; padding: 7px 12px; font-size: 13px; border-radius: 16px; border: 1px solid #00a884; background: #0b141a; color: #00e6a8; cursor: pointer; }
+  .chip-resp:active { background: #005c4b; color: #fff; }
   .enviar { position: sticky; bottom: 0; background: #0b141a; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; gap: 8px; }
   .enviar input { flex: 1; }
   .enviar button { padding: 0 18px; border: none; border-radius: 10px; background: #00a884; color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
   .enviar button:disabled { opacity: .5; }
+  .btn-anexo { background: #202c33 !important; font-size: 20px !important; padding: 0 12px !important; }
 </style>
 </head>
 <body>
@@ -53,6 +91,7 @@
 <header>
   <button id="btn-voltar" hidden aria-label="Voltar">&#8592;</button>
   <h1 id="titulo">CRM WhatsApp</h1>
+  <button id="btn-som" aria-label="Som de notificação" title="Som de notificação">&#128276;</button>
   <button id="btn-sair" hidden aria-label="Sair">&#10005;</button>
 </header>
 
@@ -71,15 +110,31 @@
 <!-- TELA 2: LISTA DE CONVERSAS -->
 <section id="tela-chats" class="screen">
   <div class="status-canal" id="status-canal"></div>
+  <div class="busca-barra"><input id="busca" type="text" placeholder="Buscar por nome, número ou mensagem..." autocomplete="off"></div>
+  <div class="filtros" id="filtros-etiquetas"></div>
+  <div id="resultados-busca"></div>
   <div id="lista-chats"></div>
   <div class="erro" id="erro-chats" style="margin:12px 16px;"></div>
 </section>
 
 <!-- TELA 3: CONVERSA -->
 <section id="tela-chat" class="screen">
+  <div class="cabecalho-chat">
+    <label for="sel-etiqueta">Etiqueta:</label>
+    <select id="sel-etiqueta"></select>
+    <span id="etiqueta-atual"></span>
+  </div>
+  <div class="notas">
+    <h3>Notas <span class="salvo" id="nota-salva"></span></h3>
+    <textarea id="nota" placeholder="Anote aqui o que combinou com este cliente..."></textarea>
+    <button class="btn btn-pequeno" id="btn-salvar-nota">Salvar nota</button>
+  </div>
   <div id="msgs"></div>
   <div class="erro" id="erro-chat" style="margin:8px 12px;"></div>
+  <div class="respostas" id="respostas-prontas"></div>
   <div class="enviar">
+    <button class="btn-anexo" id="btn-anexo" aria-label="Enviar foto">&#128206;</button>
+    <input id="input-foto" type="file" accept="image/*" hidden>
     <input id="texto" type="text" placeholder="Digite sua resposta..." autocomplete="off">
     <button id="btn-enviar">Enviar</button>
   </div>
@@ -100,12 +155,73 @@ const BROKERS = [
   { url: 'wss://test.mosquitto.org:8081/', nome: 'Mosquitto' },
 ];
 
+/* ============================================================
+   DADOS DO NEGÓCIO — respostas prontas (só informação pública)
+   ============================================================ */
+const LINK_PORTFOLIO = 'https://muse.ai/s/portfolio-xby6xs8xzjoxagxx/Bjqtv0_XYy5ozY5amKMCLf7aQF3PGZp0bV54OHTDOSM';
+const RESPOSTAS_PRONTAS = [
+  { rotulo: 'Essencial R$ 550', texto: 'Olá! O pacote Essencial fica R$ 550 para criar o site e R$ 100 por ano de renovação. Inclui endereço próprio (ex.: sualoja.com) e site no ar sem mensalidade.' },
+  { rotulo: 'Completo R$ 1.000', texto: 'Olá! O pacote Completo fica R$ 1.000 para criar e R$ 300 por ano de renovação. Inclui endereço próprio, hospedagem e e-mail com o nome da sua loja.' },
+  { rotulo: 'Portfólio', texto: 'Dá uma olhada nos meus trabalhos: ' + LINK_PORTFOLIO },
+  { rotulo: 'Pix', texto: 'O pagamento pode ser via Pix. Me confirma aqui que eu te passo os dados.' },
+  { rotulo: 'Obrigado!', texto: 'Obrigado pelo contato! Já te mando o orçamento.' },
+];
+const ETIQUETAS = [
+  { nome: 'Novo', classe: 't-novo' },
+  { nome: 'Orçamento enviado', classe: 't-orcamento' },
+  { nome: 'Aguardando pagamento', classe: 't-aguardando' },
+  { nome: 'Venda feita', classe: 't-venda' },
+  { nome: 'Sem interesse', classe: 't-sem' },
+];
+function classeEtiqueta(nome) {
+  const e = ETIQUETAS.find(x => x.nome === nome);
+  return e ? e.classe : '';
+}
+
 /* ============================================================ */
 const $ = (id) => document.getElementById(id);
 const telaLogin = $('tela-login'), telaChats = $('tela-chats'), telaChat = $('tela-chat');
 let senha = sessionStorage.getItem('crm-senha') || '';
 let chatAtual = null; // { jid, name }
 let timerChats = null, timerMsgs = null;
+let ultimosChats = [];
+let filtroEtiqueta = 'Todas';
+let destaqueMsgId = null;
+let timerBusca = null;
+
+/* ---------- som de notificação (WebAudio, com mudo) ---------- */
+let audioCtx = null;
+let mudo = localStorage.getItem('crm-mudo') === '1';
+function atualizarBotaoSom() { $('btn-som').textContent = mudo ? '\u{1F507}' : '\u{1F514}'; }
+atualizarBotaoSom();
+$('btn-som').addEventListener('click', () => {
+  mudo = !mudo;
+  localStorage.setItem('crm-mudo', mudo ? '1' : '0');
+  atualizarBotaoSom();
+  if (!mudo) tocarBipe();
+});
+function tocarBipe() {
+  if (mudo) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const agora = audioCtx.currentTime;
+    [880, 1318].forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      const ganho = audioCtx.createGain();
+      osc.type = 'sine'; osc.frequency.value = freq;
+      ganho.gain.setValueAtTime(0.0001, agora + i * 0.14);
+      ganho.gain.exponentialRampToValueAtTime(0.25, agora + i * 0.14 + 0.02);
+      ganho.gain.exponentialRampToValueAtTime(0.0001, agora + i * 0.14 + 0.13);
+      osc.connect(ganho); ganho.connect(audioCtx.destination);
+      osc.start(agora + i * 0.14); osc.stop(agora + i * 0.14 + 0.15);
+    });
+  } catch (e) { /* sem som neste aparelho: segue silencioso */ }
+}
+function atualizarTitulo() {
+  const total = ultimosChats.reduce((s, c) => s + (c.unread || 0), 0);
+  document.title = total > 0 ? '(' + total + ') CRM WhatsApp' : 'CRM WhatsApp';
+}
 
 /* ---------- criptografia (WebCrypto, AES-256-GCM) ---------- */
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -215,8 +331,12 @@ async function chamar(tipo, dados) {
 }
 function aoReceberPush(dados) {
   if (!dados || dados.type !== 'incoming') return;
-  if (telaChat.classList.contains('ativo') && chatAtual && dados.jid === chatAtual.jid) carregarMsgs();
-  else if (telaChats.classList.contains('ativo')) carregarChats();
+  if (telaChat.classList.contains('ativo') && chatAtual && dados.jid === chatAtual.jid) {
+    carregarMsgs();
+  } else {
+    tocarBipe();
+    carregarChats();
+  }
 }
 
 /* ---------- utilidades de tela ---------- */
@@ -244,6 +364,9 @@ function formatarHora(ts) {
 function erroRede(e) {
   return 'Não consegui falar com o servidor pelo canal seguro. ' + (e && e.message ? 'Detalhe: ' + e.message : 'Tente de novo.');
 }
+function normalizar(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
 
 /* ---------- login ---------- */
 async function entrar() {
@@ -264,12 +387,17 @@ async function entrar() {
     await prepararCripto(s);
     await conectarComFallback();
     await chamar('auth');
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) { /* som indisponível: segue silencioso */ }
     sessionStorage.setItem('crm-senha', s);
     $('senha').value = '';
     $('info-login').classList.remove('mostrar');
     $('titulo').textContent = 'Conversas';
     $('status-canal').textContent = 'Canal seguro ativo (' + brokerNome + ') · mensagens cifradas';
     mostrar(telaChats);
+    montarFiltros();
     await carregarChats();
     timerChats = setInterval(carregarChats, 20000);
   } catch (e) {
@@ -283,42 +411,137 @@ async function entrar() {
 $('btn-entrar').addEventListener('click', entrar);
 $('senha').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
 
+/* ---------- filtros de etiqueta ---------- */
+function montarFiltros() {
+  const nomes = ['Todas'].concat(ETIQUETAS.map(e => e.nome));
+  $('filtros-etiquetas').innerHTML = nomes.map(n =>
+    '<button class="chip-filtro' + (filtroEtiqueta === n ? ' ativo' : '') + '" data-filtro="' + esc(n) + '">' + esc(n) + '</button>'
+  ).join('');
+  $('filtros-etiquetas').querySelectorAll('.chip-filtro').forEach(el => {
+    el.addEventListener('click', () => {
+      filtroEtiqueta = el.getAttribute('data-filtro');
+      montarFiltros();
+      renderizarLista();
+    });
+  });
+}
+
 /* ---------- lista de conversas ---------- */
+function htmlEtiqueta(tag) {
+  if (!tag) return '';
+  return '<span class="etiqueta ' + classeEtiqueta(tag) + '">' + esc(tag) + '</span>';
+}
+function renderizarLista() {
+  const lista = $('lista-chats');
+  const busca = normalizar($('busca').value.trim());
+  let chats = ultimosChats.slice();
+  if (filtroEtiqueta !== 'Todas') chats = chats.filter(c => (c.tag || '') === filtroEtiqueta);
+  if (busca) {
+    chats = chats.filter(c =>
+      normalizar(c.name).includes(busca) ||
+      normalizar(c.jid).includes(busca) ||
+      normalizar(c.lastText || '').includes(busca)
+    );
+  }
+  if (!ultimosChats.length) {
+    lista.innerHTML = '<div class="vazio">Nenhuma conversa ainda.<br>As conversas aparecem aqui quando chegarem mensagens novas no WhatsApp.</div>';
+    return;
+  }
+  if (!chats.length) {
+    lista.innerHTML = '<div class="vazio">Nenhuma conversa com esse filtro ou busca.</div>';
+    return;
+  }
+  lista.innerHTML = chats.map(c => {
+    const inicial = esc((c.name || '?').trim().charAt(0).toUpperCase());
+    return '<div class="chat-item" data-jid="' + esc(c.jid) + '" data-nome="' + esc(c.name) + '">' +
+      '<div class="avatar">' + inicial + '</div>' +
+      '<div class="chat-main"><div class="chat-topo"><span class="chat-nome">' + esc(c.name) + (c.hasNote ? '<span class="nota-icone" title="Tem anotação">&#128221;</span>' : '') + '</span>' +
+      '<span class="chat-hora">' + formatarHora(c.lastTs) + '</span></div>' +
+      '<div class="chat-ultima">' + esc(c.lastText || '') + '</div>' +
+      htmlEtiqueta(c.tag) +
+      '</div>' +
+      (c.unread > 0 ? '<span class="nao-lida">' + c.unread + '</span>' : '') +
+      '</div>';
+  }).join('');
+  lista.querySelectorAll('.chat-item').forEach(el => {
+    el.addEventListener('click', () => abrirChat(el.getAttribute('data-jid'), el.getAttribute('data-nome')));
+  });
+}
 async function carregarChats() {
   try {
     const dados = await chamar('list-chats');
     mostrarErro('erro-chats', '');
-    const lista = $('lista-chats');
-    if (!dados.chats || dados.chats.length === 0) {
-      lista.innerHTML = '<div class="vazio">Nenhuma conversa ainda.<br>As conversas aparecem aqui quando chegarem mensagens novas no WhatsApp.</div>';
-      return;
-    }
-    lista.innerHTML = dados.chats.map(c => {
-      const inicial = esc((c.name || '?').trim().charAt(0).toUpperCase());
-      return '<div class="chat-item" data-jid="' + esc(c.jid) + '" data-nome="' + esc(c.name) + '">' +
-        '<div class="avatar">' + inicial + '</div>' +
-        '<div class="chat-main"><div class="chat-topo"><span class="chat-nome">' + esc(c.name) + '</span>' +
-        '<span class="chat-hora">' + formatarHora(c.lastTs) + '</span></div>' +
-        '<div class="chat-ultima">' + esc(c.lastText || '') + '</div></div>' +
-        (c.unread > 0 ? '<span class="nao-lida">' + c.unread + '</span>' : '') +
-        '</div>';
-    }).join('');
-    lista.querySelectorAll('.chat-item').forEach(el => {
-      el.addEventListener('click', () => abrirChat(el.getAttribute('data-jid'), el.getAttribute('data-nome')));
-    });
+    ultimosChats = dados.chats || [];
+    atualizarTitulo();
+    renderizarLista();
   } catch (e) {
     mostrarErro('erro-chats', erroRede(e));
   }
 }
 
+/* ---------- busca nas mensagens ---------- */
+$('busca').addEventListener('input', () => {
+  renderizarLista();
+  clearTimeout(timerBusca);
+  const q = $('busca').value.trim();
+  if (q.length < 3) { $('resultados-busca').innerHTML = ''; return; }
+  timerBusca = setTimeout(() => buscarMensagens(q), 600);
+});
+async function buscarMensagens(q) {
+  try {
+    const dados = await chamar('search', { query: q });
+    const res = dados.results || [];
+    if (!res.length) { $('resultados-busca').innerHTML = ''; return; }
+    $('resultados-busca').innerHTML = '<div class="secao-titulo">Nas mensagens</div>' + res.map(r => {
+      const trecho = esc(r.text || '').replace(new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>');
+      return '<div class="res-item" data-jid="' + esc(r.jid) + '" data-nome="' + esc(r.name) + '" data-msgid="' + esc(r.msgId || '') + '">' +
+        '<div class="res-nome">' + esc(r.name) + '</div>' +
+        '<div class="res-texto">' + trecho + '</div>' +
+        '<div class="res-hora">' + formatarHora(r.ts) + '</div></div>';
+    }).join('');
+    $('resultados-busca').querySelectorAll('.res-item').forEach(el => {
+      el.addEventListener('click', () => {
+        $('busca').value = '';
+        $('resultados-busca').innerHTML = '';
+        abrirChat(el.getAttribute('data-jid'), el.getAttribute('data-nome'), el.getAttribute('data-msgid') || null);
+      });
+    });
+  } catch (e) {
+    /* busca falhou: mantém só o filtro da lista, sem erro gritante */
+    $('resultados-busca').innerHTML = '';
+  }
+}
+
 /* ---------- conversa ---------- */
-async function abrirChat(jid, nome) {
+function montarRespostasProntas() {
+  $('respostas-prontas').innerHTML = RESPOSTAS_PRONTAS.map((r, i) =>
+    '<button class="chip-resp" data-i="' + i + '">' + esc(r.rotulo) + '</button>'
+  ).join('');
+  $('respostas-prontas').querySelectorAll('.chip-resp').forEach(el => {
+    el.addEventListener('click', () => {
+      $('texto').value = RESPOSTAS_PRONTAS[Number(el.getAttribute('data-i'))].texto;
+      $('texto').focus();
+    });
+  });
+}
+function montarSelEtiqueta(tagAtual) {
+  $('sel-etiqueta').innerHTML = '<option value="">Sem etiqueta</option>' +
+    ETIQUETAS.map(e => '<option value="' + esc(e.nome) + '"' + (e.nome === tagAtual ? ' selected' : '') + '>' + esc(e.nome) + '</option>').join('');
+  $('etiqueta-atual').innerHTML = htmlEtiqueta(tagAtual);
+}
+async function abrirChat(jid, nome, msgId) {
   chatAtual = { jid, name: nome };
+  destaqueMsgId = msgId || null;
   clearInterval(timerChats); timerChats = null;
   $('titulo').textContent = nome;
   $('msgs').innerHTML = '';
+  $('nota').value = '';
+  $('nota-salva').textContent = '';
   mostrar(telaChat);
+  montarRespostasProntas();
   await carregarMsgs();
+  try { await chamar('mark-read', { jid }); } catch (e) { /* a abertura já zera no servidor */ }
+  carregarChats();
   timerMsgs = setInterval(carregarMsgs, 5000);
   $('texto').focus();
 }
@@ -327,18 +550,55 @@ async function carregarMsgs() {
   try {
     const dados = await chamar('get-messages', { jid: chatAtual.jid });
     mostrarErro('erro-chat', '');
+    montarSelEtiqueta(dados.tag || '');
+    if (document.activeElement !== $('nota')) $('nota').value = dados.note || '';
     const box = $('msgs');
     const estavaNoFim = (window.innerHeight + window.scrollY) >= (document.body.scrollHeight - 120);
     box.innerHTML = (dados.messages || []).map(m => {
       const cls = m.fromMe ? 'enviada' : 'recebida';
       const quem = m.fromMe ? 'Você' : esc(m.sender || '');
-      return '<div class="msg ' + cls + '">' + esc(m.text) + '<small>' + quem + ' · ' + formatarHora(m.ts) + '</small></div>';
+      const img = m.image ? '<img src="' + esc(m.image) + '" alt="foto enviada">' : '';
+      return '<div class="msg ' + cls + '" data-id="' + esc(m.id || '') + '">' + img + esc(m.text) + '<small>' + quem + ' · ' + formatarHora(m.ts) + '</small></div>';
     }).join('') || '<div class="vazio">Sem mensagens nesta conversa.</div>';
-    if (estavaNoFim) window.scrollTo(0, document.body.scrollHeight);
+    if (destaqueMsgId) {
+      const alvo = box.querySelector('.msg[data-id="' + destaqueMsgId + '"]');
+      if (alvo) { alvo.classList.add('destaque'); alvo.scrollIntoView({ block: 'center' }); }
+      destaqueMsgId = null;
+    } else if (estavaNoFim) {
+      window.scrollTo(0, document.body.scrollHeight);
+    }
   } catch (e) {
     mostrarErro('erro-chat', erroRede(e));
   }
 }
+$('sel-etiqueta').addEventListener('change', async () => {
+  if (!chatAtual) return;
+  const tag = $('sel-etiqueta').value;
+  try {
+    await chamar('set-tag', { jid: chatAtual.jid, tag });
+    $('etiqueta-atual').innerHTML = htmlEtiqueta(tag);
+    const c = ultimosChats.find(x => x.jid === chatAtual.jid);
+    if (c) c.tag = tag;
+  } catch (e) {
+    mostrarErro('erro-chat', erroRede(e));
+  }
+});
+async function salvarNota() {
+  if (!chatAtual) return;
+  try {
+    await chamar('set-note', { jid: chatAtual.jid, note: $('nota').value });
+    $('nota-salva').textContent = '✓ salva';
+    setTimeout(() => { $('nota-salva').textContent = ''; }, 2500);
+    const c = ultimosChats.find(x => x.jid === chatAtual.jid);
+    if (c) c.hasNote = !!$('nota').value.trim();
+  } catch (e) {
+    mostrarErro('erro-chat', erroRede(e));
+  }
+}
+$('btn-salvar-nota').addEventListener('click', salvarNota);
+$('nota').addEventListener('blur', salvarNota);
+
+/* ---------- enviar texto ---------- */
 async function enviar() {
   const input = $('texto');
   const texto = input.value.trim();
@@ -360,6 +620,54 @@ async function enviar() {
 $('btn-enviar').addEventListener('click', enviar);
 $('texto').addEventListener('keydown', e => { if (e.key === 'Enter') enviar(); });
 
+/* ---------- enviar foto ---------- */
+$('btn-anexo').addEventListener('click', () => $('input-foto').click());
+$('input-foto').addEventListener('change', async () => {
+  const arquivo = $('input-foto').files && $('input-foto').files[0];
+  $('input-foto').value = '';
+  if (!arquivo || !chatAtual) return;
+  if (!/^image\//.test(arquivo.type)) { mostrarErro('erro-chat', 'Escolha uma imagem.'); return; }
+  const btn = $('btn-enviar');
+  btn.disabled = true;
+  mostrarErro('erro-chat', '');
+  try {
+    const dataUrl = await comprimirImagem(arquivo);
+    if (dataUrl.length > 1400000) throw new Error('Imagem muito grande mesmo após comprimir. Tente outra foto.');
+    await chamar('send-image', { jid: chatAtual.jid, data: dataUrl, caption: $('texto').value.trim() });
+    $('texto').value = '';
+    await carregarMsgs();
+    window.scrollTo(0, document.body.scrollHeight);
+  } catch (e) {
+    mostrarErro('erro-chat', e.message.indexOf('servidor') >= 0 || e.message.indexOf('canal') >= 0 ? erroRede(e) : e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+function comprimirImagem(arquivo) {
+  return new Promise((resolve, reject) => {
+    const leitor = new FileReader();
+    leitor.onerror = () => reject(new Error('Não consegui ler a foto.'));
+    leitor.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Não consegui abrir a foto.'));
+      img.onload = () => {
+        const maxLado = 1280;
+        let w = img.width, h = img.height;
+        if (Math.max(w, h) > maxLado) {
+          const f = maxLado / Math.max(w, h);
+          w = Math.round(w * f); h = Math.round(h * f);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.src = leitor.result;
+    };
+    leitor.readAsDataURL(arquivo);
+  });
+}
+
 /* ---------- navegação ---------- */
 $('btn-voltar').addEventListener('click', () => {
   clearInterval(timerMsgs); timerMsgs = null;
@@ -375,6 +683,7 @@ $('btn-sair').addEventListener('click', () => {
   senha = '';
   sessionStorage.removeItem('crm-senha');
   chatAtual = null;
+  document.title = 'CRM WhatsApp';
   desconectar();
   $('titulo').textContent = 'CRM WhatsApp';
   mostrar(telaLogin);
