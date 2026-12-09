@@ -64,7 +64,7 @@
   <div class="reator"></div>
   <div>
     <h1>JARVIS — IA Local</h1>
-    <p>llama3.2:1b (local) · pelo Ollama</p>
+    <p>qwen2.5:1.5b (local) · pelo Ollama</p>
   </div>
   <span id="status-canal">Canal seguro · mensagens cifradas</span>
 </header>
@@ -101,8 +101,8 @@ const BROKERS = [
   { url: 'wss://broker.emqx.io:8084/mqtt', nome: 'EMQX' },
   { url: 'wss://test.mosquitto.org:8081/', nome: 'Mosquitto' },
 ];
-const MODELO = 'llama3.2:1b';
-const SISTEMA = 'Você é o Jarvis, assistente do Joel. Fale em português (pt-BR), de forma direta, elegante e eficiente, com frases curtas. O Joel tem uma loja de iluminação em Rondonópolis-MT (lustres, fita LED, perfis LED, arandelas, pendentes) e às vezes instala iluminação para clientes. Ele também revende produtos e está começando a vender sites. Ele é Testemunha de Jeová, ancião na congregação de língua de sinais, casado com a Bianca. As prioridades dele são: primeiro o espiritual, segundo a família e o casamento, depois o trabalho. Responda com honestidade: se não souber algo, diga que não sabe. Nunca invente preços, datas, links ou fatos. Seja conciso.';
+const MODELO = 'qwen2.5:1.5b';
+const SISTEMA = 'Você é o Jarvis, assistente do Joel. Fale em português (pt-BR), de forma direta, elegante e eficiente, com frases curtas. O Joel tem uma loja de iluminação em Rondonópolis-MT (lustres, fita LED, perfis LED, arandelas, pendentes) e às vezes instala iluminação para clientes. Ele também revende produtos e está começando a vender sites. Ele é Testemunha de Jeová, ancião na congregação de língua de sinais, casado com a Bianca. As prioridades dele são: primeiro o espiritual, segundo a família e o casamento, depois o trabalho. Responda com honestidade: se não souber algo, diga que não sabe. Nunca invente preços, datas, links ou fatos. Responda de forma breve e direta, em no máximo 2 frases curtas.';
 
 const $ = (id) => document.getElementById(id);
 const telaLogin = $('tela-login'), telaChat = $('tela-chat'), rodapeChat = $('rodape-chat');
@@ -303,7 +303,7 @@ async function entrar() {
     telaLogin.classList.add('oculto');
     telaChat.classList.remove('oculto');
     rodapeChat.classList.remove('oculto');
-    addMsg('jarvis', 'Olá, Joel. Sou o Jarvis rodando na IA local (llama3.2:1b). Sou devagar e pequeno — mas estou aqui. O que precisa?');
+    addMsg('jarvis', 'Olá, Joel. Sou o Jarvis rodando na IA local (qwen2.5:1.5b). Sou devagar e pequeno — mas estou aqui. O que precisa?');
     $('texto').focus();
   } catch (e) {
     $('erro-login').textContent = 'Senha incorreta ou servidor sem resposta. Confira a senha e tente de novo.';
@@ -346,7 +346,7 @@ async function enviar() {
     const final = (res && res.content) || recebido;
     bolha.childNodes.forEach((n) => { if (n.nodeType === 3) n.remove(); });
     bolha.insertBefore(document.createTextNode(final || '(sem resposta)'), tempoEl);
-    tempoEl.textContent = 'llama3.2:1b · ' + total + 's';
+    tempoEl.textContent = 'qwen2.5:1.5b · ' + total + 's';
     if (final) historico.push({ role: 'assistant', content: final });
     // Mantém só as últimas 20 trocas para não pesar a IA local
     if (historico.length > 41) historico = [historico[0]].concat(historico.slice(-40));
