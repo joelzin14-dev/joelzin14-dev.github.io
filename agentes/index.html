@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Central de Agentes — Jarvis</title>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    background: #0a0a0f; color: #f3f4f6;
+    display: flex; flex-direction: column; height: 100dvh;
+  }
+  header {
+    background: linear-gradient(135deg, #111827, #1f2937);
+    border-bottom: 1px solid #fbbf24;
+    padding: 12px 16px; display: flex; align-items: center; gap: 10px;
+  }
+  .reator {
+    width: 34px; height: 34px; border-radius: 50%; flex: none;
+    border: 2px solid #fbbf24; position: relative;
+    background: radial-gradient(circle, #fef3c7 0%, #f59e0b 55%, #92400e 100%);
+    box-shadow: 0 0 14px rgba(251, 191, 36, .55);
+  }
+  header h1 { font-size: 17px; color: #fbbf24; letter-spacing: .5px; }
+  header p { font-size: 12px; color: #9ca3af; }
+  /* abas */
+  nav#abas { display: flex; gap: 6px; padding: 10px 10px 0; background: #0a0a0f; }
+  .aba {
+    flex: 1; background: #1f2937; color: #d1d5db; border: 1px solid #374151;
+    border-radius: 12px 12px 0 0; padding: 10px 6px; cursor: pointer;
+    font-size: 14px; font-weight: 700; text-align: center; line-height: 1.3;
+  }
+  .aba small { display: block; font-size: 11px; font-weight: 400; color: #9ca3af; margin-top: 2px; }
+  .aba.ativa { background: #111827; color: #fbbf24; border-color: #fbbf24; border-bottom-color: #111827; }
+  .aba.ativa small { color: #d1a53f; }
+  main { flex: 1; overflow: hidden; display: flex; flex-direction: column; background: #111827; border-top: 1px solid #fbbf24; }
+  .painel { flex: 1; overflow-y: auto; padding: 14px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .contador { font-size: 12px; color: #9ca3af; text-align: center; }
+  .contador b { color: #fbbf24; }
+  .aviso {
+    background: #1f2937; border: 1px solid #374151; border-radius: 10px;
+    padding: 10px 12px; font-size: 13px; color: #d1d5db; line-height: 1.5;
+  }
+  .aviso b { color: #fbbf24; }
+  .msg { max-width: 88%; padding: 10px 13px; border-radius: 14px; font-size: 15px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: #b45309; color: #fff7ed; border-bottom-right-radius: 4px; }
+  .msg.jarvis { align-self: flex-start; background: #1f2937; border: 1px solid #374151; border-bottom-left-radius: 4px; }
+  .msg.jarvis .quem { color: #fbbf24; font-size: 12px; font-weight: 700; display: block; margin-bottom: 4px; }
+  .msg .tempo { display: block; margin-top: 6px; font-size: 12px; color: #9ca3af; }
+  .erro { background: #450a0a; border: 1px solid #991b1b; color: #fecaca; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+  footer { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #111827; border-top: 1px solid #374151; display: flex; gap: 8px; }
+  input[type="text"], input[type="password"], select {
+    border: 1px solid #4b5563; background: #0f172a; color: #f3f4f6;
+    border-radius: 10px; padding: 11px 12px; font-size: 15px; outline: none;
+  }
+  input[type="text"]:focus, input[type="password"]:focus, select:focus { border-color: #fbbf24; }
+  #q-texto, #groq-texto { flex: 1; border-radius: 22px; padding: 11px 14px; }
+  button { border: none; border-radius: 22px; padding: 11px 18px; font-size: 15px; font-weight: 700; cursor: pointer; }
+  .btn-enviar { background: #f59e0b; color: #111827; }
+  .btn-enviar:disabled { opacity: .5; cursor: wait; }
+  .btn-limpar { background: #1f2937; color: #d1d5db; border: 1px solid #4b5563; padding: 11px 12px; }
+  .btn-secundario { background: #1f2937; color: #fbbf24; border: 1px solid #fbbf24; border-radius: 10px; width: 100%; padding: 13px; }
+  a.btn-link {
+    display: block; text-align: center; background: #f59e0b; color: #111827;
+    border-radius: 10px; padding: 13px; font-size: 15px; font-weight: 700; text-decoration: none;
+  }
+  /* login qwen */
+  .tela-login { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; gap: 14px; text-align: center; }
+  .tela-login .reator { width: 72px; height: 72px; }
+  .tela-login h2 { color: #fbbf24; font-size: 22px; }
+  .tela-login p { color: #9ca3af; font-size: 14px; line-height: 1.5; max-width: 320px; }
+  #q-senha { width: 100%; max-width: 320px; text-align: center; font-size: 16px; }
+  #q-btn-entrar { background: #f59e0b; color: #111827; width: 100%; max-width: 320px; padding: 13px; }
+  #q-erro-login { color: #fca5a5; font-size: 14px; min-height: 20px; }
+  .cartao {
+    background: #1f2937; border: 1px solid #374151; border-radius: 12px;
+    padding: 16px; font-size: 14px; color: #d1d5db; line-height: 1.6;
+  }
+  .cartao h2 { color: #fbbf24; font-size: 17px; margin-bottom: 8px; }
+  .cartao p { margin-bottom: 10px; }
+  .cartao .destaque { color: #fbbf24; font-weight: 700; }
+  #rodape { padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); background: #0a0a0f; border-top: 1px solid #1f2937; font-size: 12px; color: #6b7280; text-align: center; }
+  #rodape a { color: #9ca3af; }
+  .oculto { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="reator"></div>
+  <div>
+    <h1>Central de Agentes</h1>
+    <p>Use primeiro os agentes gratuitos e poupe os tokens do Muse.</p>
+  </div>
+</header>
+
+<nav id="abas">
+  <button class="aba ativa" data-aba="qwen">QWEN<small>Local · grátis · devagar</small></button>
+  <button class="aba" data-aba="groq">GROQ<small>Nuvem · grátis · rápido</small></button>
+  <button class="aba" data-aba="jarvis">JARVIS<small>Muse · limitado</small></button>
+</nav>
+
+<main>
+  <!-- ============ QWEN ============ -->
+  <section class="painel" id="painel-qwen">
+    <div class="tela-login" id="q-tela-login">
+      <div class="reator"></div>
+      <h2>Agente Qwen — IA local</h2>
+      <p>Digite a mesma senha do CRM para entrar. A senha nunca sai desta página.</p>
+      <input id="q-senha" type="password" placeholder="Senha" autocomplete="current-password">
+      <button id="q-btn-entrar">Entrar</button>
+      <div id="q-erro-login"></div>
+    </div>
+    <div id="q-tela-chat" class="oculto" style="display:flex;flex-direction:column;gap:10px;flex:1;">
+      <div class="aviso">💡 <b>IA local, devagar:</b> a primeira resposta pode levar uns 30 segundos, depois uns 6 a 8. O modelo é pequeno e pode errar — confira coisas importantes.</div>
+      <div class="contador" id="q-contador"></div>
+      <div id="q-mensagens" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </div>
+  </section>
+
+  <!-- ============ GROQ ============ -->
+  <section class="painel oculto" id="painel-groq">
+    <div class="aviso">⚡ <b>Agente Groq — rápido e gratuito:</b> usa a sua chave gratuita da Groq, direto do navegador. A chave fica <b>só nesta aba</b> e some quando você fechar a página. Não é salva em lugar nenhum.</div>
+    <div id="groq-area-chave" style="display:flex;gap:8px;">
+      <input id="groq-chave" type="password" placeholder="Cole sua chave gratuita da Groq" style="flex:1;" autocomplete="off">
+      <button class="btn-enviar" id="groq-btn-salvar" style="border-radius:10px;">Salvar nesta aba</button>
+    </div>
+    <div id="groq-chave-ok" class="oculto" style="display:flex;gap:8px;align-items:center;">
+      <span style="flex:1;font-size:13px;color:#9ca3af;">✅ Chave ativa nesta aba.</span>
+      <button class="btn-limpar" id="groq-btn-trocar">Trocar chave</button>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <label for="groq-modelo" style="font-size:13px;color:#9ca3af;">Modelo:</label>
+      <select id="groq-modelo" style="flex:1;">
+        <option value="openai/gpt-oss-120b" selected>gpt-oss-120b (melhor)</option>
+        <option value="openai/gpt-oss-20b">gpt-oss-20b (mais rápido)</option>
+        <option value="qwen/qwen3-32b">qwen3-32b</option>
+      </select>
+    </div>
+    <div class="contador" id="groq-contador"></div>
+    <div id="groq-mensagens" style="display:flex;flex-direction:column;gap:10px;"></div>
+  </section>
+
+  <!-- ============ JARVIS ============ -->
+  <section class="painel oculto" id="painel-jarvis">
+    <div class="cartao">
+      <h2>Jarvis — Muse</h2>
+      <p>Conversar com o Jarvis no WhatsApp ou no aplicativo do Muse usa os <span class="destaque">tokens do plano do Muse</span>, que são limitados e só renovam na data do plano. Quando acabam, é preciso esperar renovar.</p>
+      <p>Por isso, use primeiro o <b>Qwen</b> (local, grátis) e o <b>Groq</b> (nuvem, grátis) aqui nesta página — e deixe o Jarvis para o que só ele resolve, como mexer nos seus arquivos, projetos e configurações.</p>
+      <p>Cada mensagem com o Jarvis usa os tokens do plano do Muse.</p>
+      <a class="btn-link" href="https://muse.ai" target="_blank" rel="noopener">Abrir o Muse</a>
+      <p style="margin-top:12px;">A conversa com o Jarvis no WhatsApp continua no seu WhatsApp, no mesmo lugar de sempre.</p>
+    </div>
+  </section>
+</main>
+
+<!-- rodapé do chat qwen -->
+<footer id="q-rodape-chat" class="oculto">
+  <button class="btn-limpar" id="q-btn-limpar" title="Limpar conversa">🗑</button>
+  <input id="q-texto" type="text" placeholder="Digite sua pergunta..." autocomplete="off">
+  <button class="btn-enviar" id="q-btn-enviar">Enviar</button>
+</footer>
+<!-- rodapé do chat groq -->
+<footer id="groq-rodape-chat" class="oculto">
+  <button class="btn-limpar" id="groq-btn-limpar" title="Limpar conversa">🗑</button>
+  <input id="groq-texto" type="text" placeholder="Digite sua pergunta..." autocomplete="off">
+  <button class="btn-enviar" id="groq-btn-enviar">Enviar</button>
+</footer>
+
+<div id="rodape">
+  Páginas avulsas:
+  <a href="https://joelzin14-dev.github.io/crm/index.html">CRM</a> ·
+  <a href="https://joelzin14-dev.github.io/ollama/index.html">Chat Ollama</a>
+</div>
+
+<script>
+/* ============================================================
+   ABAS — troca de agente mantendo a conversa de cada um
+   ============================================================ */
+const $ = (id) => document.getElementById(id);
+let abaAtual = 'qwen';
+document.querySelectorAll('.aba').forEach((b) => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.aba').forEach((x) => x.classList.remove('ativa'));
+    b.classList.add('ativa');
+    abaAtual = b.dataset.aba;
+    $('painel-qwen').classList.toggle('oculto', abaAtual !== 'qwen');
+    $('painel-groq').classList.toggle('oculto', abaAtual !== 'groq');
+    $('painel-jarvis').classList.toggle('oculto', abaAtual !== 'jarvis');
+    $('q-rodape-chat').classList.toggle('oculto', abaAtual !== 'qwen' || !qLogado);
+    $('groq-rodape-chat').classList.toggle('oculto', abaAtual !== 'groq');
+    if (abaAtual === 'qwen' && qLogado) $('q-texto').focus();
+    if (abaAtual === 'groq') $('groq-texto').focus();
+  });
+});
+
+/* ============================================================
+   CONTADORES — mensagens gratuitas (só números, no aparelho)
+   ============================================================ */
+function lerContador(chave) { return parseInt(localStorage.getItem(chave) || '0', 10) || 0; }
+function atualizarContadores() {
+  $('q-contador').innerHTML = '<b>' + lerContador('agentes-qwen-count') + '</b> mensagens gratuitas por aqui (Qwen local)';
+  $('groq-contador').innerHTML = '<b>' + lerContador('agentes-groq-count') + '</b> mensagens gratuitas por aqui (Groq)';
+}
+atualizarContadores();
+
+const SISTEMA_BASE = 'Você é o Jarvis, assistente do Joel. Fale em português (pt-BR), de forma direta, elegante e eficiente, com frases curtas. O Joel tem uma loja de iluminação em Rondonópolis-MT (lustres, fita LED, perfis LED, arandelas, pendentes) e às vezes instala iluminação para clientes. Ele também revende produtos e está começando a vender sites. Ele é Testemunha de Jeová, ancião na congregação de língua de sinais, casado com a Bianca. As prioridades dele são: primeiro o espiritual, segundo a família e o casamento, depois o trabalho. Responda com honestidade: se não souber algo, diga que não sabe. Nunca invente preços, datas, links ou fatos.';
+const SISTEMA_QWEN = SISTEMA_BASE + ' Responda de forma breve e direta, em no máximo 2 frases curtas.';
+const SISTEMA_GROQ = SISTEMA_BASE + ' Responda de forma direta e concisa.';
+
+/* ============================================================
+   QWEN — canal seguro via MQTT criptografado (mesmo padrão do
+   CRM e do chat Ollama: AES-256-GCM com chave derivada da
+   senha, PBKDF2-SHA256 100.000 iterações). O broker só vê
+   texto cifrado. Tópico: "joel-ollama/" + sufixo da senha.
+   Reusa a ponte que já existe no servidor (porta 3457).
+   ============================================================ */
+const BROKERS = [
+  { url: 'wss://broker.emqx.io:8084/mqtt', nome: 'EMQX' },
+  { url: 'wss://test.mosquitto.org:8081/', nome: 'Mosquitto' },
+];
+const MODELO_QWEN = 'qwen2.5:1.5b';
+
+let qLogado = false;
+let qHistorico = [{ role: 'system', content: SISTEMA_QWEN }];
+let qGerando = false;
+
+/* ---------- criptografia (WebCrypto, AES-256-GCM) ---------- */
+const PBKDF2_SALT = 'joel-crm-v2';
+const PBKDF2_ITER = 100000;
+const enc = new TextEncoder(), dec = new TextDecoder();
+let chaveCrypto = null, topicoBase = '';
+function bufToB64(buf) {
+  const bytes = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return btoa(s);
+}
+function b64ToBuf(b64) {
+  const s = atob(b64);
+  const bytes = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+  return bytes;
+}
+async function prepararCripto(s) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(s), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(PBKDF2_SALT), iterations: PBKDF2_ITER, hash: 'SHA-256' }, base, 512);
+  const bytes = new Uint8Array(bits);
+  chaveCrypto = await crypto.subtle.importKey('raw', bytes.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const hex = [...bytes.slice(32)].map(b => b.toString(16).padStart(2, '0')).join('');
+  topicoBase = 'joel-ollama/' + hex.slice(0, 32);
+}
+async function cifrar(obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, chaveCrypto, enc.encode(JSON.stringify(obj)));
+  const out = new Uint8Array(12 + ct.byteLength);
+  out.set(iv, 0); out.set(new Uint8Array(ct), 12);
+  return bufToB64(out.buffer);
+}
+async function decifrar(b64) {
+  const buf = b64ToBuf(b64);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, chaveCrypto, buf.slice(12));
+  return JSON.parse(dec.decode(pt));
+}
+
+/* ---------- MQTT ---------- */
+let cliente = null, conectado = false;
+let brokerAtualIdx = 0, timerPrimario = null, probePrimarioAtivo = false;
+let pendentes = {};
+let proximoId = 1;
+
+function conectar(brokerIdx) {
+  return new Promise((resolve, reject) => {
+    let resolvido = false;
+    const broker = BROKERS[brokerIdx];
+    const c = mqtt.connect(broker.url, {
+      clientId: 'joel-ollama-web-' + Math.random().toString(16).slice(2, 10),
+      clean: true,
+      connectTimeout: 15000,
+      reconnectPeriod: 0,
+    });
+    const timer = setTimeout(() => {
+      if (!resolvido) { try { c.end(true); } catch (e) {} reject(new Error('tempo esgotado')); }
+    }, 20000);
+    c.on('connect', () => {
+      conectado = true;
+      brokerAtualIdx = brokerIdx;
+      if (brokerIdx === 0) pararRetryPrimario(); else iniciarRetryPrimario();
+      cliente = c;
+      c.options.reconnectPeriod = 5000;
+      c.subscribe(topicoBase + '/resp', { qos: 1 }, (err) => {
+        if (err) { if (!resolvido) { resolvido = true; clearTimeout(timer); reject(err); } return; }
+        if (!resolvido) { resolvido = true; clearTimeout(timer); resolve(); }
+      });
+    });
+    c.on('message', async (topico, payload) => {
+      let dados;
+      try { dados = await decifrar(payload.toString()); } catch (e) { return; }
+      if (topico !== topicoBase + '/resp') return;
+      const p = pendentes[dados.id];
+      if (!p) return;
+      if (dados.type === 'chunk') { if (p.onChunk) p.onChunk(dados.content || ''); return; }
+      delete pendentes[dados.id];
+      clearTimeout(p.timer);
+      if (dados.ok === false) p.reject(new Error(dados.error || 'Erro do servidor.'));
+      else p.resolve(dados);
+    });
+    c.on('close', () => { conectado = false; });
+    c.on('error', () => {});
+  });
+}
+async function conectarComFallback() {
+  for (let i = 0; i < BROKERS.length; i++) {
+    try { await conectar(i); return; }
+    catch (e) { /* tenta o próximo broker */ }
+  }
+  throw new Error('Não consegui conectar ao canal seguro. Verifique sua internet e tente de novo.');
+}
+function pararRetryPrimario() {
+  if (timerPrimario) { clearInterval(timerPrimario); timerPrimario = null; }
+  probePrimarioAtivo = false;
+}
+function iniciarRetryPrimario() {
+  pararRetryPrimario();
+  timerPrimario = setInterval(() => {
+    if (brokerAtualIdx === 0 || probePrimarioAtivo) return;
+    if (!cliente || !conectado) return;
+    if (Object.keys(pendentes).length > 0) return;
+    probePrimarioAtivo = true;
+    const primario = BROKERS[0];
+    let probe;
+    try {
+      probe = mqtt.connect(primario.url, {
+        clientId: 'joel-ollama-probe-' + Math.random().toString(16).slice(2, 10),
+        clean: true, connectTimeout: 10000, reconnectPeriod: 0,
+      });
+    } catch (e) { probePrimarioAtivo = false; return; }
+    let feito = false;
+    const concluir = (ok) => {
+      if (feito) return;
+      feito = true;
+      probePrimarioAtivo = false;
+      try { probe.end(true); } catch (e) {}
+      if (ok && brokerAtualIdx !== 0) {
+        desconectar();
+        conectar(0).catch(() => { conectarComFallback().catch(() => {}); });
+      }
+    };
+    const t = setTimeout(() => concluir(false), 12000);
+    probe.on('connect', () => { clearTimeout(t); concluir(true); });
+    probe.on('error', () => { clearTimeout(t); concluir(false); });
+    probe.on('close', () => { clearTimeout(t); concluir(false); });
+  }, 60000);
+}
+function desconectar() {
+  pararRetryPrimario();
+  Object.values(pendentes).forEach(p => { clearTimeout(p.timer); p.reject(new Error('Desconectado.')); });
+  pendentes = {};
+  if (cliente) { try { cliente.end(true); } catch (e) {} cliente = null; }
+  conectado = false;
+}
+function chamar(tipo, dados, onChunk, timeoutMs) {
+  if (!cliente || !conectado) return Promise.reject(new Error('Sem conexão com o canal seguro. Entre de novo.'));
+  const id = 'r' + (proximoId++) + '-' + Date.now();
+  return cifrar(Object.assign({ id, type: tipo }, dados || {})).then((payload) => {
+    cliente.publish(topicoBase + '/req', payload, { qos: 1 });
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        delete pendentes[id];
+        reject(new Error('O servidor não respondeu. Confira a senha e tente de novo.'));
+      }, timeoutMs || 15000);
+      pendentes[id] = { resolve, reject, timer, onChunk };
+    });
+  });
+}
+
+/* ---------- interface Qwen ---------- */
+function rolarQwen() { $('painel-qwen').scrollTop = $('painel-qwen').scrollHeight; }
+function addMsgQwen(papel, texto) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + papel;
+  if (papel === 'jarvis') {
+    const q = document.createElement('span');
+    q.className = 'quem';
+    q.textContent = 'JARVIS · Qwen local';
+    div.appendChild(q);
+    div.appendChild(document.createTextNode(texto));
+  } else {
+    div.textContent = texto;
+  }
+  $('q-mensagens').appendChild(div);
+  rolarQwen();
+  return div;
+}
+function addErroQwen(texto) {
+  const div = document.createElement('div');
+  div.className = 'erro';
+  div.textContent = texto;
+  $('q-mensagens').appendChild(div);
+  rolarQwen();
+}
+
+$('q-btn-entrar').addEventListener('click', entrarQwen);
+$('q-senha').addEventListener('keydown', (e) => { if (e.key === 'Enter') entrarQwen(); });
+async function entrarQwen() {
+  const senha = $('q-senha').value;
+  if (!senha) { $('q-erro-login').textContent = 'Digite a senha.'; return; }
+  $('q-erro-login').textContent = 'Verificando a senha...';
+  $('q-btn-entrar').disabled = true;
+  try {
+    await prepararCripto(senha);
+    await conectarComFallback();
+    await chamar('ping', {}, null, 15000); // senha errada = outro tópico = sem resposta
+    qLogado = true;
+    $('q-tela-login').classList.add('oculto');
+    $('q-tela-chat').classList.remove('oculto');
+    if (abaAtual === 'qwen') $('q-rodape-chat').classList.remove('oculto');
+    addMsgQwen('jarvis', 'Olá, Joel. Sou o Jarvis rodando na IA local (qwen2.5:1.5b). Sou devagar e pequeno — mas estou aqui. O que precisa?');
+    $('q-texto').focus();
+  } catch (e) {
+    $('q-erro-login').textContent = 'Senha incorreta ou servidor sem resposta. Confira a senha e tente de novo.';
+    desconectar();
+  } finally {
+    $('q-btn-entrar').disabled = false;
+  }
+}
+
+$('q-btn-enviar').addEventListener('click', enviarQwen);
+$('q-texto').addEventListener('keydown', (e) => { if (e.key === 'Enter') enviarQwen(); });
+async function enviarQwen() {
+  const texto = $('q-texto').value.trim();
+  if (!texto || qGerando) return;
+  qGerando = true;
+  $('q-btn-enviar').disabled = true;
+  $('q-texto').value = '';
+  addMsgQwen('user', texto);
+  localStorage.setItem('agentes-qwen-count', String(lerContador('agentes-qwen-count') + 1));
+  atualizarContadores();
+  qHistorico.push({ role: 'user', content: texto });
+  const bolha = addMsgQwen('jarvis', '');
+  const inicio = Date.now();
+  let timerEspera = setInterval(() => {
+    const s = Math.floor((Date.now() - inicio) / 1000);
+    const t = bolha.querySelector('.tempo');
+    if (t) t.textContent = 'Aguardando a IA local… ' + s + 's';
+  }, 1000);
+  const tempoEl = document.createElement('span');
+  tempoEl.className = 'tempo';
+  tempoEl.textContent = 'Aguardando a IA local… 0s';
+  bolha.appendChild(tempoEl);
+  let recebido = '';
+  try {
+    const res = await chamar('chat', { messages: qHistorico }, (pedaco) => {
+      recebido += pedaco;
+      bolha.childNodes.forEach((n) => { if (n.nodeType === 3) n.remove(); });
+      bolha.insertBefore(document.createTextNode(recebido), tempoEl);
+      rolarQwen();
+    }, 120000);
+    const total = Math.floor((Date.now() - inicio) / 1000);
+    const final = (res && res.content) || recebido;
+    bolha.childNodes.forEach((n) => { if (n.nodeType === 3) n.remove(); });
+    bolha.insertBefore(document.createTextNode(final || '(sem resposta)'), tempoEl);
+    tempoEl.textContent = MODELO_QWEN + ' · ' + total + 's';
+    if (final) qHistorico.push({ role: 'assistant', content: final });
+    if (qHistorico.length > 41) qHistorico = [qHistorico[0]].concat(qHistorico.slice(-40));
+  } catch (e) {
+    clearInterval(timerEspera);
+    bolha.remove();
+    addErroQwen(e.message || 'Não consegui falar com a IA local. Tente de novo.');
+    qGerando = false;
+    $('q-btn-enviar').disabled = false;
+    return;
+  }
+  clearInterval(timerEspera);
+  qGerando = false;
+  $('q-btn-enviar').disabled = false;
+  $('q-texto').focus();
+  rolarQwen();
+}
+
+$('q-btn-limpar').addEventListener('click', () => {
+  $('q-mensagens').innerHTML = '';
+  qHistorico = [{ role: 'system', content: SISTEMA_QWEN }];
+  addMsgQwen('jarvis', 'Conversa limpa. O que precisa?');
+});
+
+/* ============================================================
+   GROQ — chamada direta do navegador para api.groq.com
+   A chave fica SÓ na memória desta aba (variável groqChave).
+   Nunca vai para localStorage, cookie ou arquivo.
+   ============================================================ */
+let groqChave = null; // só na memória desta aba
+let groqHistorico = [{ role: 'system', content: SISTEMA_GROQ }];
+let groqGerando = false;
+
+function rolarGroq() { $('painel-groq').scrollTop = $('painel-groq').scrollHeight; }
+function addMsgGroq(papel, texto) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + papel;
+  if (papel === 'jarvis') {
+    const q = document.createElement('span');
+    q.className = 'quem';
+    q.textContent = 'JARVIS · Groq';
+    div.appendChild(q);
+    div.appendChild(document.createTextNode(texto));
+  } else {
+    div.textContent = texto;
+  }
+  $('groq-mensagens').appendChild(div);
+  rolarGroq();
+  return div;
+}
+function addErroGroq(texto) {
+  const div = document.createElement('div');
+  div.className = 'erro';
+  div.textContent = texto;
+  $('groq-mensagens').appendChild(div);
+  rolarGroq();
+}
+
+$('groq-btn-salvar').addEventListener('click', () => {
+  const chave = $('groq-chave').value.trim();
+  if (!chave) { addErroGroq('Cole sua chave gratuita da Groq no campo acima.'); return; }
+  groqChave = chave;
+  $('groq-chave').value = '';
+  $('groq-area-chave').classList.add('oculto');
+  $('groq-chave-ok').classList.remove('oculto');
+  addMsgGroq('jarvis', 'Chave ativa nesta aba. Pode perguntar — e lembre que ela some quando fechar a página.');
+  $('groq-texto').focus();
+});
+$('groq-btn-trocar').addEventListener('click', () => {
+  groqChave = null;
+  $('groq-chave-ok').classList.add('oculto');
+  $('groq-area-chave').classList.remove('oculto');
+  $('groq-chave').focus();
+});
+$('groq-modelo').addEventListener('change', (e) => {
+  addMsgGroq('jarvis', 'Modelo trocado para ' + e.target.value + '.');
+});
+
+$('groq-btn-enviar').addEventListener('click', enviarGroq);
+$('groq-texto').addEventListener('keydown', (e) => { if (e.key === 'Enter') enviarGroq(); });
+async function enviarGroq() {
+  const texto = $('groq-texto').value.trim();
+  if (!texto || groqGerando) return;
+  if (!groqChave) {
+    addMsgGroq('jarvis', 'Para usar o agente Groq, cole sua chave gratuita da Groq no campo acima e toque em "Salvar nesta aba". A chave fica só nesta aba e some quando fechar a página.');
+    return;
+  }
+  groqGerando = true;
+  $('groq-btn-enviar').disabled = true;
+  $('groq-texto').value = '';
+  addMsgGroq('user', texto);
+  localStorage.setItem('agentes-groq-count', String(lerContador('agentes-groq-count') + 1));
+  atualizarContadores();
+  groqHistorico.push({ role: 'user', content: texto });
+  const bolha = addMsgGroq('jarvis', '');
+  const inicio = Date.now();
+  const tempoEl = document.createElement('span');
+  tempoEl.className = 'tempo';
+  tempoEl.textContent = 'Groq respondendo…';
+  bolha.appendChild(tempoEl);
+  let recebido = '';
+  const modelo = $('groq-modelo').value;
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + groqChave },
+      body: JSON.stringify({ model: modelo, messages: groqHistorico, stream: true, temperature: 0.7, max_tokens: 2048 }),
+    });
+    if (!res.ok) {
+      if (res.status === 401) throw new Error('Chave inválida. Confira a chave da Groq e cole de novo.');
+      if (res.status === 429) throw new Error('A conta gratuita da Groq atingiu o limite por enquanto. Espere um pouco e tente de novo — ou use o Qwen local.');
+      throw new Error('A Groq respondeu com erro (HTTP ' + res.status + '). Tente de novo.');
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    let terminou = false;
+    while (!terminou) {
+      const r = await reader.read();
+      if (r.done) break;
+      buf += decoder.decode(r.value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const linha = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!linha.startsWith('data:')) continue;
+        const dado = linha.slice(5).trim();
+        if (dado === '[DONE]') { terminou = true; break; }
+        try {
+          const obj = JSON.parse(dado);
+          const delta = obj.choices && obj.choices[0] && obj.choices[0].delta && obj.choices[0].delta.content;
+          if (delta) {
+            recebido += delta;
+            bolha.childNodes.forEach((n) => { if (n.nodeType === 3) n.remove(); });
+            bolha.insertBefore(document.createTextNode(recebido), tempoEl);
+            rolarGroq();
+          }
+        } catch (e) { /* ignora linha incompleta */ }
+      }
+    }
+    const total = Math.floor((Date.now() - inicio) / 1000);
+    bolha.childNodes.forEach((n) => { if (n.nodeType === 3) n.remove(); });
+    bolha.insertBefore(document.createTextNode(recebido || '(sem resposta)'), tempoEl);
+    tempoEl.textContent = modelo + ' · ' + total + 's';
+    if (recebido) groqHistorico.push({ role: 'assistant', content: recebido });
+    if (groqHistorico.length > 41) groqHistorico = [groqHistorico[0]].concat(groqHistorico.slice(-40));
+  } catch (e) {
+    bolha.remove();
+    addErroGroq(e.message || 'Não consegui falar com a Groq. Confira sua internet e tente de novo.');
+    groqGerando = false;
+    $('groq-btn-enviar').disabled = false;
+    return;
+  }
+  groqGerando = false;
+  $('groq-btn-enviar').disabled = false;
+  $('groq-texto').focus();
+  rolarGroq();
+}
+
+$('groq-btn-limpar').addEventListener('click', () => {
+  $('groq-mensagens').innerHTML = '';
+  groqHistorico = [{ role: 'system', content: SISTEMA_GROQ }];
+  addMsgGroq('jarvis', 'Conversa limpa. O que precisa?');
+});
+
+/* mostra o rodapé certo na abertura */
+$('groq-rodape-chat').classList.add('oculto');
+if (abaAtual === 'qwen' && !qLogado) $('q-rodape-chat').classList.add('oculto');
+addMsgGroq('jarvis', 'Olá, Joel. Aqui é o agente Groq — rápido e gratuito. Cole sua chave da Groq acima para começar.');
+</script>
+</body>
+</html>
