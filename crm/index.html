@@ -99,11 +99,25 @@
 <section id="tela-login" class="screen ativo">
   <div class="box">
     <h2>Entrar no CRM</h2>
-    <p>Digite a senha para ver as conversas do seu WhatsApp e responder por aqui.</p>
+    <p>Digite a senha. Depois vamos enviar um código de confirmação no seu WhatsApp.</p>
     <input id="senha" type="password" placeholder="Senha" autocomplete="current-password">
     <button class="btn" id="btn-entrar">Entrar</button>
     <div class="erro" id="erro-login"></div>
     <div class="info" id="info-login"></div>
+  </div>
+</section>
+
+<!-- TELA 1B: CÓDIGO DE CONFIRMAÇÃO (2FA NO WHATSAPP) -->
+<section id="tela-codigo" class="screen">
+  <div class="box">
+    <h2>Código de confirmação</h2>
+    <p>Enviamos um código de 6 números no seu WhatsApp. Digite aqui para entrar.</p>
+    <input id="codigo" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code">
+    <button class="btn" id="btn-verificar">Verificar</button>
+    <button class="btn btn-pequeno" id="btn-reenviar" style="background:#202c33;">Reenviar código</button>
+    <div class="erro" id="erro-codigo"></div>
+    <div class="info" id="info-codigo"></div>
+    <p style="margin-top:16px;"><a href="#" id="voltar-senha" style="color:#00a884;">Usar outra senha</a></p>
   </div>
 </section>
 
@@ -181,8 +195,9 @@ function classeEtiqueta(nome) {
 
 /* ============================================================ */
 const $ = (id) => document.getElementById(id);
-const telaLogin = $('tela-login'), telaChats = $('tela-chats'), telaChat = $('tela-chat');
-let senha = sessionStorage.getItem('crm-senha') || '';
+const telaLogin = $('tela-login'), telaCodigo = $('tela-codigo'), telaChats = $('tela-chats'), telaChat = $('tela-chat');
+let tokenSessao = null; // token da sessão (30 dias); a senha nunca fica guardada
+let materialDerivadoB64 = ''; // 64 bytes derivados da senha (base64) — nunca a senha em si
 let chatAtual = null; // { jid, name }
 let timerChats = null, timerMsgs = null;
 let ultimosChats = [];
@@ -245,13 +260,17 @@ function b64ToBuf(b64) {
   for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
   return bytes;
 }
-async function prepararCripto(s) {
-  const base = await crypto.subtle.importKey('raw', enc.encode(s), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(PBKDF2_SALT), iterations: PBKDF2_ITER, hash: 'SHA-256' }, base, 512);
+async function usarMaterialDerivado(bits) {
   const bytes = new Uint8Array(bits);
+  materialDerivadoB64 = bufToB64(bytes.buffer);
   chaveCrypto = await crypto.subtle.importKey('raw', bytes.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
   const hex = [...bytes.slice(32)].map(b => b.toString(16).padStart(2, '0')).join('');
   topicoBase = 'joel-crm/' + hex.slice(0, 32);
+}
+async function prepararCripto(s) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(s), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(PBKDF2_SALT), iterations: PBKDF2_ITER, hash: 'SHA-256' }, base, 512);
+  await usarMaterialDerivado(bits);
 }
 async function cifrar(obj) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -350,7 +369,7 @@ function aoReceberPush(dados) {
 
 /* ---------- utilidades de tela ---------- */
 function mostrar(tela) {
-  [telaLogin, telaChats, telaChat].forEach(t => t.classList.remove('ativo'));
+  [telaLogin, telaCodigo, telaChats, telaChat].forEach(t => t.classList.remove('ativo'));
   tela.classList.add('ativo');
   $('btn-voltar').hidden = (tela !== telaChat);
   $('btn-sair').hidden = (tela === telaLogin);
@@ -377,7 +396,26 @@ function normalizar(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
-/* ---------- login ---------- */
+/* ---------- login: senha -> código no WhatsApp -> sessão de 30 dias ---------- */
+async function entrarNaLista() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) { /* som indisponível: segue silencioso */ }
+  $('senha').value = '';
+  $('codigo').value = '';
+  $('titulo').textContent = 'Conversas';
+  $('status-canal').textContent = 'Canal seguro ativo (' + brokerNome + ') · mensagens cifradas';
+  mostrar(telaChats);
+  montarFiltros();
+  await carregarChats();
+  timerChats = setInterval(carregarChats, 20000);
+}
+function mostrarInfo(id, msg) {
+  const el = $(id);
+  if (msg) { el.textContent = msg; el.classList.add('mostrar'); }
+  else { el.classList.remove('mostrar'); }
+}
 async function entrar() {
   const btn = $('btn-entrar');
   const s = $('senha').value.trim();
@@ -392,24 +430,22 @@ async function entrar() {
   $('info-login').textContent = 'Verificando a senha...';
   $('info-login').classList.add('mostrar');
   try {
-    senha = s;
     await prepararCripto(s);
     $('info-login').textContent = 'Conectando pelo canal seguro...';
     await conectarComFallback();
-    await chamar('auth');
-    try {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-    } catch (e) { /* som indisponível: segue silencioso */ }
-    sessionStorage.setItem('crm-senha', s);
-    $('senha').value = '';
+    const resp = await chamar('auth');
     $('info-login').classList.remove('mostrar');
-    $('titulo').textContent = 'Conversas';
-    $('status-canal').textContent = 'Canal seguro ativo (' + brokerNome + ') · mensagens cifradas';
-    mostrar(telaChats);
-    montarFiltros();
-    await carregarChats();
-    timerChats = setInterval(carregarChats, 20000);
+    if (resp && resp.codeSent) {
+      mostrar(telaCodigo);
+      $('codigo').value = '';
+      mostrarErro('erro-codigo', '');
+      mostrarInfo('info-codigo', resp.alreadySent
+        ? 'O código já foi enviado no seu WhatsApp. Digite os 6 números aqui.'
+        : 'Código enviado no seu WhatsApp. Digite os 6 números aqui.');
+      $('codigo').focus();
+    } else {
+      await entrarNaLista();
+    }
   } catch (e) {
     desconectar();
     $('info-login').classList.remove('mostrar');
@@ -418,6 +454,51 @@ async function entrar() {
     btn.disabled = false; btn.textContent = 'Entrar';
   }
 }
+async function verificarCodigo() {
+  const btn = $('btn-verificar');
+  const codigo = $('codigo').value.trim();
+  mostrarErro('erro-codigo', '');
+  mostrarInfo('info-codigo', '');
+  if (!/^\d{6}$/.test(codigo)) { mostrarErro('erro-codigo', 'Digite os 6 números do código.'); return; }
+  btn.disabled = true; btn.textContent = 'Verificando...';
+  try {
+    const resp = await chamar('verify-code', { code: codigo });
+    if (resp && resp.token) {
+      tokenSessao = resp.token;
+      try {
+        localStorage.setItem('crm-sessao', JSON.stringify({ key: materialDerivadoB64, topic: topicoBase, token: resp.token }));
+      } catch (e) { /* armazenamento indisponível: segue sem salvar a sessão */ }
+    }
+    await entrarNaLista();
+  } catch (e) {
+    mostrarErro('erro-codigo', e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Verificar';
+  }
+}
+async function reenviarCodigo() {
+  const btn = $('btn-reenviar');
+  mostrarErro('erro-codigo', '');
+  mostrarInfo('info-codigo', '');
+  btn.disabled = true;
+  try {
+    await chamar('request-code');
+    mostrarInfo('info-codigo', 'Novo código enviado no seu WhatsApp.');
+  } catch (e) {
+    mostrarErro('erro-codigo', e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+$('btn-verificar').addEventListener('click', verificarCodigo);
+$('codigo').addEventListener('keydown', e => { if (e.key === 'Enter') verificarCodigo(); });
+$('btn-reenviar').addEventListener('click', reenviarCodigo);
+$('voltar-senha').addEventListener('click', e => {
+  e.preventDefault();
+  desconectar();
+  mostrar(telaLogin);
+  $('senha').focus();
+});
 $('btn-entrar').addEventListener('click', entrar);
 $('senha').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
 
@@ -687,11 +768,13 @@ $('btn-voltar').addEventListener('click', () => {
   carregarChats();
   timerChats = setInterval(carregarChats, 20000);
 });
-$('btn-sair').addEventListener('click', () => {
+$('btn-sair').addEventListener('click', async () => {
   clearInterval(timerChats); clearInterval(timerMsgs);
   timerChats = timerMsgs = null;
-  senha = '';
-  sessionStorage.removeItem('crm-senha');
+  const tok = tokenSessao;
+  tokenSessao = null;
+  try { if (tok && cliente && conectado) await chamar('logout', { token: tok }); } catch (e) { /* sai mesmo assim */ }
+  try { localStorage.removeItem('crm-sessao'); } catch (e) {}
   chatAtual = null;
   document.title = 'CRM WhatsApp';
   desconectar();
@@ -699,11 +782,27 @@ $('btn-sair').addEventListener('click', () => {
   mostrar(telaLogin);
 });
 
-/* ---------- início: sessão já logada ---------- */
-if (senha) {
-  $('senha').value = senha;
-  entrar();
+/* ---------- início: tenta restaurar a sessão salva (30 dias) ---------- */
+async function tentarRestaurarSessao() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem('crm-sessao') || 'null'); } catch (e) {}
+  if (!s || !s.key || !s.topic || !s.token) return false;
+  try {
+    await usarMaterialDerivado(b64ToBuf(s.key));
+    topicoBase = s.topic;
+    tokenSessao = s.token;
+    await conectarComFallback();
+    await chamar('auth-session', { token: s.token });
+    await entrarNaLista();
+    return true;
+  } catch (e) {
+    try { localStorage.removeItem('crm-sessao'); } catch (e2) {}
+    tokenSessao = null;
+    desconectar();
+    return false;
+  }
 }
+tentarRestaurarSessao();
 </script>
 </body>
 </html>
