@@ -74,6 +74,13 @@
   .msg.recebida { background: #202c33; align-self: flex-start; border-top-left-radius: 2px; }
   .msg.enviada { background: #005c4b; align-self: flex-end; border-top-right-radius: 2px; }
   .msg img { max-width: 100%; border-radius: 8px; display: block; margin-bottom: 4px; }
+  .msg video { max-width: 100%; border-radius: 8px; display: block; margin-bottom: 4px; background: #000; }
+  .msg img.figurinha { width: 160px; max-width: 60%; }
+  .nota-midia { font-size: 12px; color: #8696a0; margin: 2px 0 4px; line-height: 1.4; }
+  #overlay-midia { position: fixed; inset: 0; background: rgba(0,0,0,.92); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  #overlay-midia.aberto { display: flex; }
+  #overlay-midia img { max-width: 100%; max-height: 100%; border-radius: 8px; object-fit: contain; }
+  #overlay-midia .fechar { position: absolute; top: 14px; right: 18px; background: none; border: none; color: #fff; font-size: 30px; cursor: pointer; }
   .msg.destaque { outline: 2px solid #00a884; outline-offset: 2px; }
   .respostas { display: flex; gap: 6px; padding: 8px 12px 0; overflow-x: auto; scrollbar-width: none; position: sticky; bottom: 64px; }
   .respostas::-webkit-scrollbar { display: none; }
@@ -139,6 +146,8 @@
     <button id="btn-enviar">Enviar</button>
   </div>
 </section>
+
+<div id="overlay-midia"><button class="fechar" id="btn-fechar-midia" aria-label="Fechar">&times;</button><img id="img-ampliada" alt="foto ampliada"></div>
 
 <script>
 /* ============================================================
@@ -273,6 +282,7 @@ async function decifrar(b64) {
 
 /* ---------- MQTT ---------- */
 let cliente = null, conectado = false;
+let brokerAtualIdx = 0, timerPrimario = null, probePrimarioAtivo = false;
 let pendentes = {}; // id -> { resolve, reject, timer }
 let proximoId = 1;
 
@@ -292,6 +302,10 @@ function conectar(brokerIdx) {
     c.on('connect', () => {
       conectado = true;
       brokerNome = broker.nome;
+      brokerAtualIdx = brokerIdx;
+      if (brokerIdx === 0) pararRetryPrimario(); else iniciarRetryPrimario();
+      const elCanal = $('status-canal');
+      if (elCanal) elCanal.textContent = 'Canal seguro ativo (' + brokerNome + ') · mensagens cifradas';
       cliente = c;
       c.options.reconnectPeriod = 5000; // se cair, reconecta sozinho no mesmo broker
       c.subscribe([topicoBase + '/resp', topicoBase + '/push'], { qos: 1 }, (err) => {
@@ -324,7 +338,53 @@ async function conectarComFallback() {
   }
   throw new Error('Não consegui conectar ao canal seguro. Verifique sua internet e tente de novo.');
 }
+function pararRetryPrimario() {
+  if (timerPrimario) { clearInterval(timerPrimario); timerPrimario = null; }
+  probePrimarioAtivo = false;
+}
+// Quando estamos no fallback (Mosquitto), tenta o primário (EMQX) a cada
+// 60s com uma conexão de teste separada. Só troca quando o teste conecta,
+// para não ficar sem canal durante a tentativa. Isso cura o "split-brain":
+// página num broker e bot no outro.
+function iniciarRetryPrimario() {
+  pararRetryPrimario();
+  timerPrimario = setInterval(() => {
+    if (brokerAtualIdx === 0 || probePrimarioAtivo) return;
+    if (!cliente || !conectado) return;
+    if (Object.keys(pendentes).length > 0) return; // não troca no meio de uma requisição
+    probePrimarioAtivo = true;
+    const primario = BROKERS[0];
+    let probe;
+    try {
+      probe = mqtt.connect(primario.url, {
+        clientId: 'joel-crm-probe-' + Math.random().toString(16).slice(2, 10),
+        clean: true,
+        connectTimeout: 10000,
+        reconnectPeriod: 0,
+      });
+    } catch (e) { probePrimarioAtivo = false; return; }
+    let feito = false;
+    const concluir = (ok) => {
+      if (feito) return;
+      feito = true;
+      probePrimarioAtivo = false;
+      try { probe.end(true); } catch (e) {}
+      if (ok && brokerAtualIdx !== 0) {
+        desconectar();
+        conectar(0).then(() => {
+          const el = $('status-canal');
+          if (el) el.textContent = 'Canal seguro ativo (' + brokerNome + ') · mensagens cifradas';
+        }).catch(() => { conectarComFallback().catch(() => {}); });
+      }
+    };
+    const t = setTimeout(() => concluir(false), 12000);
+    probe.on('connect', () => { clearTimeout(t); concluir(true); });
+    probe.on('error', () => { clearTimeout(t); concluir(false); });
+    probe.on('close', () => { clearTimeout(t); concluir(false); });
+  }, 60000);
+}
 function desconectar() {
+  pararRetryPrimario();
   Object.values(pendentes).forEach(p => { clearTimeout(p.timer); p.reject(new Error('Desconectado.')); });
   pendentes = {};
   if (cliente) { try { cliente.end(true); } catch (e) {} cliente = null; }
@@ -344,7 +404,14 @@ async function chamar(tipo, dados) {
   });
 }
 function aoReceberPush(dados) {
-  if (!dados || dados.type !== 'incoming') return;
+  if (!dados) return;
+  if (dados.type === 'media-ready') {
+    // Uma foto/vídeo/figurinha terminou de baixar no servidor: recarrega
+    // a conversa aberta para mostrar a mídia (sem bipe, já tocou na chegada).
+    if (telaChat.classList.contains('ativo') && chatAtual && dados.jid === chatAtual.jid) carregarMsgs();
+    return;
+  }
+  if (dados.type !== 'incoming') return;
   if (telaChat.classList.contains('ativo') && chatAtual && dados.jid === chatAtual.jid) {
     carregarMsgs();
   } else {
@@ -539,6 +606,60 @@ async function buscarMensagens(q) {
   }
 }
 
+/* ---------- mídia (foto/vídeo/figurinha) ---------- */
+const cacheMidia = {}; // msgId -> media (evita baixar de novo a cada refresh de 5s)
+const midiaFalhou = {}; // msgId -> nº de tentativas sem sucesso (para não insistir)
+function guardarCacheMidia(id, media) {
+  if (!id || !media) return;
+  cacheMidia[id] = media;
+  const chaves = Object.keys(cacheMidia);
+  if (chaves.length > 40) delete cacheMidia[chaves[0]];
+}
+const MARCADORES_MIDIA = ['[foto]', '[vídeo]', '[figurinha]', '[áudio]', '[documento]'];
+function htmlMidiaInterno(med) {
+  if (!med) return '';
+  if (med.kind === 'image' && med.data) return '<img src="' + med.data + '" alt="foto" loading="lazy" data-ampliar="1">';
+  if (med.kind === 'sticker' && med.data) return '<img class="figurinha" src="' + med.data + '" alt="figurinha" loading="lazy">';
+  if (med.kind === 'video') {
+    if (med.data) return '<video controls preload="metadata" poster="' + (med.thumb || '') + '" src="' + med.data + '"></video>';
+    if (med.thumb) return '<img src="' + med.thumb + '" alt="prévia do vídeo" loading="lazy">' +
+      '<div class="nota-midia">Vídeo' + (med.duration ? ' (' + Math.round(med.duration) + 's)' : '') + ' grande demais para o CRM — assista no WhatsApp.</div>';
+  }
+  return '';
+}
+function htmlMidia(m) {
+  if (m.image) return '<img src="' + m.image + '" alt="foto enviada" loading="lazy" data-ampliar="1">';
+  const med = m.media || (m.id && cacheMidia[m.id]);
+  if (!med) return '';
+  return htmlMidiaInterno(med);
+}
+let buscandoMidia = false;
+async function buscarMidiaPendente(mensagens) {
+  if (buscandoMidia || !chatAtual) return;
+  const pendentes = (mensagens || []).filter(m => m.media && m.media.mediaAvailable && m.id && !cacheMidia[m.id] && (midiaFalhou[m.id] || 0) < 2);
+  if (!pendentes.length) return;
+  buscandoMidia = true;
+  try {
+    for (const m of pendentes) {
+      if (!chatAtual) break;
+      try {
+        const r = await chamar('get-media', { jid: chatAtual.jid, msgId: m.id });
+        if (r && r.media) {
+          guardarCacheMidia(m.id, r.media);
+          const el = document.querySelector('.msg[data-id="' + CSS.escape(m.id) + '"] .midia');
+          if (el) el.innerHTML = htmlMidiaInterno(r.media);
+        } else {
+          midiaFalhou[m.id] = (midiaFalhou[m.id] || 0) + 1;
+        }
+      } catch (e) {
+        midiaFalhou[m.id] = (midiaFalhou[m.id] || 0) + 1;
+      }
+    }
+  } finally {
+    buscandoMidia = false;
+  }
+}
+
 /* ---------- conversa ---------- */
 function montarRespostasProntas() {
   $('respostas-prontas').innerHTML = RESPOSTAS_PRONTAS.map((r, i) =>
@@ -556,9 +677,11 @@ function montarSelEtiqueta(tagAtual) {
     ETIQUETAS.map(e => '<option value="' + esc(e.nome) + '"' + (e.nome === tagAtual ? ' selected' : '') + '>' + esc(e.nome) + '</option>').join('');
   $('etiqueta-atual').innerHTML = htmlEtiqueta(tagAtual);
 }
+let ultimaAssinaturaMsgs = '';
 async function abrirChat(jid, nome, msgId) {
   chatAtual = { jid, name: nome };
   destaqueMsgId = msgId || null;
+  ultimaAssinaturaMsgs = '';
   clearInterval(timerChats); timerChats = null;
   $('titulo').textContent = nome;
   $('msgs').innerHTML = '';
@@ -581,23 +704,42 @@ async function carregarMsgs() {
     if (document.activeElement !== $('nota')) $('nota').value = dados.note || '';
     const box = $('msgs');
     const estavaNoFim = (window.innerHeight + window.scrollY) >= (document.body.scrollHeight - 120);
-    box.innerHTML = (dados.messages || []).map(m => {
-      const cls = m.fromMe ? 'enviada' : 'recebida';
-      const quem = m.fromMe ? 'Você' : esc(m.sender || '');
-      const img = m.image ? '<img src="' + esc(m.image) + '" alt="foto enviada">' : '';
-      return '<div class="msg ' + cls + '" data-id="' + esc(m.id || '') + '">' + img + esc(m.text) + '<small>' + quem + ' · ' + formatarHora(m.ts) + '</small></div>';
-    }).join('') || '<div class="vazio">Sem mensagens nesta conversa.</div>';
-    if (destaqueMsgId) {
-      const alvo = box.querySelector('.msg[data-id="' + destaqueMsgId + '"]');
-      if (alvo) { alvo.classList.add('destaque'); alvo.scrollIntoView({ block: 'center' }); }
-      destaqueMsgId = null;
-    } else if (estavaNoFim) {
-      window.scrollTo(0, document.body.scrollHeight);
+    const mensagens = dados.messages || [];
+    // Assinatura: evita reconstruir o DOM (e reiniciar um vídeo em
+    // reprodução) quando nada mudou desde o último refresh.
+    const assinatura = mensagens.map(m => (m.id || '') + ':' + (m.media ? (m.media.data ? 'm' : (m.media.thumb ? 't' : 'x')) : (m.image ? 'm' : '-')) + ':' + (m.text || '').length + ':' + (m.media && m.media.mediaAvailable ? 'p' : '')).join('|');
+    if (assinatura !== ultimaAssinaturaMsgs || destaqueMsgId) {
+      ultimaAssinaturaMsgs = assinatura;
+      mensagens.forEach(m => { if (m.media && m.media.data) guardarCacheMidia(m.id, m.media); });
+      box.innerHTML = mensagens.map(m => {
+        const cls = m.fromMe ? 'enviada' : 'recebida';
+        const quem = m.fromMe ? 'Você' : esc(m.sender || '');
+        const midia = htmlMidia(m);
+        const texto = (midia && MARCADORES_MIDIA.includes((m.text || '').trim())) ? '' : esc(m.text);
+        return '<div class="msg ' + cls + '" data-id="' + esc(m.id || '') + '"><div class="midia">' + midia + '</div>' + texto + '<small>' + quem + ' · ' + formatarHora(m.ts) + '</small></div>';
+      }).join('') || '<div class="vazio">Sem mensagens nesta conversa.</div>';
+      if (destaqueMsgId) {
+        const alvo = box.querySelector('.msg[data-id="' + destaqueMsgId + '"]');
+        if (alvo) { alvo.classList.add('destaque'); alvo.scrollIntoView({ block: 'center' }); }
+        destaqueMsgId = null;
+      } else if (estavaNoFim) {
+        window.scrollTo(0, document.body.scrollHeight);
+      }
     }
+    buscarMidiaPendente(mensagens);
   } catch (e) {
     mostrarErro('erro-chat', erroRede(e));
   }
 }
+/* ampliar foto com um toque */
+$('msgs').addEventListener('click', (e) => {
+  const img = e.target.closest('img[data-ampliar]');
+  if (!img) return;
+  $('img-ampliada').src = img.src;
+  $('overlay-midia').classList.add('aberto');
+});
+$('btn-fechar-midia').addEventListener('click', () => $('overlay-midia').classList.remove('aberto'));
+$('overlay-midia').addEventListener('click', (e) => { if (e.target.id === 'overlay-midia') $('overlay-midia').classList.remove('aberto'); });
 $('sel-etiqueta').addEventListener('change', async () => {
   if (!chatAtual) return;
   const tag = $('sel-etiqueta').value;
