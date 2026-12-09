@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CRM WhatsApp — Joel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: #0b141a; color: #e9edef; min-height: 100vh; }
+  header { background: #202c33; padding: 12px 16px; display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 10; }
+  header h1 { font-size: 17px; font-weight: 600; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header button { background: none; border: none; color: #00a884; font-size: 22px; cursor: pointer; padding: 4px 8px; }
+  .screen { display: none; max-width: 640px; margin: 0 auto; }
+  .screen.ativo { display: block; }
+  .box { padding: 24px 16px; }
+  .box h2 { font-size: 20px; margin-bottom: 8px; }
+  .box p { color: #8696a0; font-size: 14px; margin-bottom: 16px; line-height: 1.5; }
+  input[type="password"], input[type="text"] { width: 100%; padding: 13px 14px; font-size: 16px; border-radius: 10px; border: 1px solid #2a3942; background: #202c33; color: #e9edef; outline: none; }
+  input:focus { border-color: #00a884; }
+  .btn { width: 100%; margin-top: 12px; padding: 13px; font-size: 16px; font-weight: 600; border: none; border-radius: 10px; background: #00a884; color: #fff; cursor: pointer; }
+  .btn:disabled { opacity: .5; cursor: wait; }
+  .erro { display: none; margin-top: 12px; padding: 12px; border-radius: 10px; background: #3b1d1d; color: #f7b0b0; font-size: 14px; line-height: 1.5; }
+  .erro.mostrar { display: block; }
+  .info { display: none; margin-top: 12px; padding: 12px; border-radius: 10px; background: #1d2f38; color: #a5d6ff; font-size: 14px; line-height: 1.5; }
+  .info.mostrar { display: block; }
+  /* lista de conversas */
+  .chat-item { display: flex; gap: 12px; padding: 13px 16px; border-bottom: 1px solid #1f2c34; cursor: pointer; align-items: center; }
+  .chat-item:active { background: #202c33; }
+  .avatar { width: 46px; height: 46px; min-width: 46px; border-radius: 50%; background: #00a884; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 600; }
+  .chat-main { flex: 1; min-width: 0; }
+  .chat-topo { display: flex; justify-content: space-between; gap: 8px; }
+  .chat-nome { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat-hora { font-size: 12px; color: #8696a0; white-space: nowrap; }
+  .chat-ultima { font-size: 14px; color: #8696a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .nao-lida { background: #00a884; color: #fff; font-size: 12px; font-weight: 700; min-width: 20px; height: 20px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; margin-top: 4px; }
+  .vazio { text-align: center; color: #8696a0; padding: 40px 20px; font-size: 15px; line-height: 1.6; }
+  /* conversa */
+  #msgs { padding: 14px 12px 8px; display: flex; flex-direction: column; gap: 6px; }
+  .msg { max-width: 82%; padding: 9px 12px; border-radius: 10px; font-size: 15px; line-height: 1.45; word-wrap: break-word; white-space: pre-wrap; }
+  .msg small { display: block; font-size: 11px; color: #8696a0; margin-top: 3px; text-align: right; }
+  .msg.recebida { background: #202c33; align-self: flex-start; border-top-left-radius: 2px; }
+  .msg.enviada { background: #005c4b; align-self: flex-end; border-top-right-radius: 2px; }
+  .enviar { position: sticky; bottom: 0; background: #0b141a; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+  .enviar input { flex: 1; }
+  .enviar button { padding: 0 18px; border: none; border-radius: 10px; background: #00a884; color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .enviar button:disabled { opacity: .5; }
+</style>
+</head>
+<body>
+
+<header>
+  <button id="btn-voltar" hidden aria-label="Voltar">&#8592;</button>
+  <h1 id="titulo">CRM WhatsApp</h1>
+  <button id="btn-sair" hidden aria-label="Sair">&#10005;</button>
+</header>
+
+<!-- TELA 1: SENHA -->
+<section id="tela-login" class="screen ativo">
+  <div class="box">
+    <h2>Entrar no CRM</h2>
+    <p>Digite a senha para ver as conversas do seu WhatsApp e responder por aqui.</p>
+    <input id="senha" type="password" placeholder="Senha" autocomplete="current-password">
+    <button class="btn" id="btn-entrar">Entrar</button>
+    <div class="erro" id="erro-login"></div>
+    <div class="info" id="info-login"></div>
+  </div>
+</section>
+
+<!-- TELA 2: LISTA DE CONVERSAS -->
+<section id="tela-chats" class="screen">
+  <div id="lista-chats"></div>
+  <div class="erro" id="erro-chats" style="margin:12px 16px;"></div>
+</section>
+
+<!-- TELA 3: CONVERSA -->
+<section id="tela-chat" class="screen">
+  <div id="msgs"></div>
+  <div class="erro" id="erro-chat" style="margin:8px 12px;"></div>
+  <div class="enviar">
+    <input id="texto" type="text" placeholder="Digite sua resposta..." autocomplete="off">
+    <button id="btn-enviar">Enviar</button>
+  </div>
+</section>
+
+<script>
+/* ============================================================
+   CONFIGURAÇÃO — TROQUE AQUI O ENDEREÇO DO TÚNEL DO BOT
+   (o endereço público https que aponta para a porta 3456)
+   ============================================================ */
+const API_BASE = 'https://SEU-TUNEL-AQUI';
+
+/* ============================================================ */
+const $ = (id) => document.getElementById(id);
+const telaLogin = $('tela-login'), telaChats = $('tela-chats'), telaChat = $('tela-chat');
+let senha = sessionStorage.getItem('crm-senha') || '';
+let chatAtual = null; // { jid, name }
+let timerChats = null, timerMsgs = null;
+
+function mostrar(tela) {
+  [telaLogin, telaChats, telaChat].forEach(t => t.classList.remove('ativo'));
+  tela.classList.add('ativo');
+  $('btn-voltar').hidden = (tela !== telaChat);
+  $('btn-sair').hidden = (tela === telaLogin);
+}
+function mostrarErro(id, msg) {
+  const el = $(id);
+  if (msg) { el.textContent = msg; el.classList.add('mostrar'); }
+  else { el.classList.remove('mostrar'); }
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function formatarHora(ts) {
+  if (!ts) return '';
+  const d = new Date(ts), hoje = new Date();
+  const hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
+  if (d.toDateString() === hoje.toDateString()) return hh + ':' + mm;
+  return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + hh + ':' + mm;
+}
+function apiBaseOk() {
+  return API_BASE && API_BASE.indexOf('SEU-TUNEL-AQUI') === -1 && /^https?:\/\//.test(API_BASE);
+}
+async function chamar(path, opcoes) {
+  const url = API_BASE.replace(/\/+$/, '') + path;
+  const res = await fetch(url, Object.assign({ headers: { 'Content-Type': 'application/json', 'X-Crm-Password': senha } }, opcoes || {}));
+  let dados = {};
+  try { dados = await res.json(); } catch (e) { /* sem JSON */ }
+  if (!res.ok) throw new Error(dados.error || ('Erro do servidor (' + res.status + ')'));
+  return dados;
+}
+function erroRede(e) {
+  if (!apiBaseOk()) return 'O endereço do túnel ainda não foi configurado (API_BASE no topo do arquivo).';
+  return 'Não consegui falar com o servidor. Verifique se o túnel do bot está no ar. Detalhe: ' + e.message;
+}
+
+/* ---------- login ---------- */
+async function entrar() {
+  const btn = $('btn-entrar');
+  const s = $('senha').value.trim();
+  mostrarErro('erro-login', '');
+  $('info-login').classList.remove('mostrar');
+  if (!s) { mostrarErro('erro-login', 'Digite a senha.'); return; }
+  if (!apiBaseOk()) { mostrarErro('erro-login', 'O endereço do túnel ainda não foi configurado neste arquivo (API_BASE).'); return; }
+  btn.disabled = true; btn.textContent = 'Entrando...';
+  try {
+    senha = s;
+    await chamar('/crm-auth', { method: 'POST', body: JSON.stringify({ password: s }) });
+    sessionStorage.setItem('crm-senha', s);
+    $('senha').value = '';
+    $('titulo').textContent = 'Conversas';
+    mostrar(telaChats);
+    await carregarChats();
+    timerChats = setInterval(carregarChats, 20000);
+  } catch (e) {
+    mostrarErro('erro-login', e.message === 'Senha incorreta.' ? 'Senha incorreta. Tente de novo.' : erroRede(e));
+  } finally {
+    btn.disabled = false; btn.textContent = 'Entrar';
+  }
+}
+$('btn-entrar').addEventListener('click', entrar);
+$('senha').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
+
+/* ---------- lista de conversas ---------- */
+async function carregarChats() {
+  try {
+    const dados = await chamar('/crm-chats');
+    mostrarErro('erro-chats', '');
+    const lista = $('lista-chats');
+    if (!dados.chats || dados.chats.length === 0) {
+      lista.innerHTML = '<div class="vazio">Nenhuma conversa ainda.<br>As conversas aparecem aqui quando chegarem mensagens novas no WhatsApp.</div>';
+      return;
+    }
+    lista.innerHTML = dados.chats.map(c => {
+      const inicial = esc((c.name || '?').trim().charAt(0).toUpperCase());
+      return '<div class="chat-item" data-jid="' + esc(c.jid) + '" data-nome="' + esc(c.name) + '">' +
+        '<div class="avatar">' + inicial + '</div>' +
+        '<div class="chat-main"><div class="chat-topo"><span class="chat-nome">' + esc(c.name) + '</span>' +
+        '<span class="chat-hora">' + formatarHora(c.lastTs) + '</span></div>' +
+        '<div class="chat-ultima">' + esc(c.lastText || '') + '</div></div>' +
+        (c.unread > 0 ? '<span class="nao-lida">' + c.unread + '</span>' : '') +
+        '</div>';
+    }).join('');
+    lista.querySelectorAll('.chat-item').forEach(el => {
+      el.addEventListener('click', () => abrirChat(el.getAttribute('data-jid'), el.getAttribute('data-nome')));
+    });
+  } catch (e) {
+    mostrarErro('erro-chats', erroRede(e));
+  }
+}
+
+/* ---------- conversa ---------- */
+async function abrirChat(jid, nome) {
+  chatAtual = { jid, name: nome };
+  clearInterval(timerChats); timerChats = null;
+  $('titulo').textContent = nome;
+  $('msgs').innerHTML = '';
+  mostrar(telaChat);
+  await carregarMsgs();
+  timerMsgs = setInterval(carregarMsgs, 5000);
+  $('texto').focus();
+}
+async function carregarMsgs() {
+  if (!chatAtual) return;
+  try {
+    const dados = await chamar('/crm-messages?jid=' + encodeURIComponent(chatAtual.jid));
+    mostrarErro('erro-chat', '');
+    const box = $('msgs');
+    const estavaNoFim = (window.innerHeight + window.scrollY) >= (document.body.scrollHeight - 120);
+    box.innerHTML = (dados.messages || []).map(m => {
+      const cls = m.fromMe ? 'enviada' : 'recebida';
+      const quem = m.fromMe ? 'Você' : esc(m.sender || '');
+      return '<div class="msg ' + cls + '">' + esc(m.text) + '<small>' + quem + ' · ' + formatarHora(m.ts) + '</small></div>';
+    }).join('') || '<div class="vazio">Sem mensagens nesta conversa.</div>';
+    if (estavaNoFim) window.scrollTo(0, document.body.scrollHeight);
+  } catch (e) {
+    mostrarErro('erro-chat', erroRede(e));
+  }
+}
+async function enviar() {
+  const input = $('texto');
+  const texto = input.value.trim();
+  if (!texto || !chatAtual) return;
+  const btn = $('btn-enviar');
+  btn.disabled = true;
+  try {
+    await chamar('/crm-send', { method: 'POST', body: JSON.stringify({ password: senha, jid: chatAtual.jid, text: texto }) });
+    input.value = '';
+    await carregarMsgs();
+    window.scrollTo(0, document.body.scrollHeight);
+  } catch (e) {
+    mostrarErro('erro-chat', erroRede(e));
+  } finally {
+    btn.disabled = false;
+    input.focus();
+  }
+}
+$('btn-enviar').addEventListener('click', enviar);
+$('texto').addEventListener('keydown', e => { if (e.key === 'Enter') enviar(); });
+
+/* ---------- navegação ---------- */
+$('btn-voltar').addEventListener('click', () => {
+  clearInterval(timerMsgs); timerMsgs = null;
+  chatAtual = null;
+  $('titulo').textContent = 'Conversas';
+  mostrar(telaChats);
+  carregarChats();
+  timerChats = setInterval(carregarChats, 20000);
+});
+$('btn-sair').addEventListener('click', () => {
+  clearInterval(timerChats); clearInterval(timerMsgs);
+  timerChats = timerMsgs = null;
+  senha = '';
+  sessionStorage.removeItem('crm-senha');
+  chatAtual = null;
+  $('titulo').textContent = 'CRM WhatsApp';
+  mostrar(telaLogin);
+});
+
+/* ---------- início: sessão já logada ---------- */
+if (senha) {
+  if (!apiBaseOk()) {
+    $('info-login').textContent = 'O endereço do túnel ainda não foi configurado (API_BASE no topo do arquivo).';
+    $('info-login').classList.add('mostrar');
+  } else {
+    $('senha').value = senha;
+    entrar();
+  }
+}
+</script>
+</body>
+</html>
